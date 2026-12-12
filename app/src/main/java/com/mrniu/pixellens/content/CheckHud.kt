@@ -7,10 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,10 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mrniu.pixellens.content.i18n.LocalStrings
 import com.mrniu.pixellens.content.ui.ActionRow
 import com.mrniu.pixellens.content.ui.Palette
 import com.mrniu.pixellens.content.ui.PillButton
 import com.mrniu.pixellens.content.ui.PillTone
+import com.mrniu.pixellens.core.FrameSpec
 import com.mrniu.pixellens.core.NavCommand
 import com.pico.spatial.ui.design.Text
 
@@ -40,6 +39,7 @@ internal fun CheckHud(app: AppState) {
     val session = app.session
     val spec = session.current ?: return
     val frame = session.frame
+    val text = LocalStrings.current
 
     Box(modifier = Modifier.fillMaxSize()) {
         InfoCard(
@@ -51,7 +51,7 @@ internal fun CheckHud(app: AppState) {
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 40.dp),
             app = app,
             spec = spec.id,
-            frame = frame?.label ?: "—",
+            frame = frame?.label?.forLanguage(text.language) ?: "—",
             frameOrdinal = session.frameOrdinal,
             frameCount = session.frameCount,
             marked = session.markedFrames.size,
@@ -63,14 +63,8 @@ internal fun CheckHud(app: AppState) {
 private fun InfoCard(modifier: Modifier, app: AppState) {
     val session = app.session
     val spec = session.current ?: return
-    val objective = session.frame?.let { frame ->
-        when (frame) {
-            is com.mrniu.pixellens.core.FrameSpec.Solid -> "纯色 ${frame.label}"
-            is com.mrniu.pixellens.core.FrameSpec.Pattern -> frame.spec::class.simpleName ?: frame.label
-            is com.mrniu.pixellens.core.FrameSpec.Custom -> frame.label
-            is com.mrniu.pixellens.core.FrameSpec.Stereo -> frame.label
-        }
-    } ?: ""
+    val text = LocalStrings.current
+    val objective = session.frame?.label?.forLanguage(text.language) ?: ""
 
     Column(
         modifier = modifier
@@ -81,16 +75,21 @@ private fun InfoCard(modifier: Modifier, app: AppState) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
-            text = "${spec.id}  ${spec.title}   ${session.progressOrdinal}/${session.ids.size}",
+            text = "${spec.id}  ${spec.title.forLanguage(text.language)}   " +
+                "${session.progressOrdinal}/${session.ids.size}",
             color = Palette.text,
             fontSize = 22.sp,
         )
         Text(
-            text = "第 ${session.frameOrdinal}/${session.frameCount} 帧 · $objective",
+            text = "${text.frameProgress(session.frameOrdinal, session.frameCount)} · $objective",
             color = Palette.secondary,
             fontSize = 17.sp,
         )
-        Text(text = spec.purpose, color = Palette.secondary, fontSize = 16.sp)
+        Text(
+            text = spec.purpose.forLanguage(text.language),
+            color = Palette.secondary,
+            fontSize = 16.sp,
+        )
     }
 }
 
@@ -104,6 +103,7 @@ private fun ControlBar(
     frameCount: Int,
     marked: Int,
 ) {
+    val text = LocalStrings.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(28.dp))
@@ -119,25 +119,25 @@ private fun ControlBar(
             Text(text = "$spec · $frame", color = Palette.text, fontSize = 18.sp)
             Text(text = "$frameOrdinal/$frameCount", color = Palette.secondary, fontSize = 17.sp)
             if (marked > 0) {
-                Text(text = "已标记 $marked 帧", color = Palette.fail, fontSize = 17.sp)
+                Text(text = text.markedFrames(marked), color = Palette.fail, fontSize = 17.sp)
             }
         }
         ActionRow {
             PillButton(
-                text = if (frameOrdinal >= frameCount) "完成本项" else "下一帧",
+                text = if (frameOrdinal >= frameCount) text.finishCheck else text.nextFrame,
                 onClick = { app.apply(NavCommand.Next) },
                 tone = PillTone.PRIMARY,
             )
             PillButton(
-                text = "标记异常",
+                text = text.markIssue,
                 onClick = { app.apply(NavCommand.Mark) },
                 tone = PillTone.DANGER,
             )
-            PillButton("跳过本项", { app.apply(NavCommand.Skip) })
-            PillButton("退出", { app.apply(NavCommand.Back) })
+            PillButton(text.skipCheck, { app.apply(NavCommand.Skip) })
+            PillButton(text.exitCheck, { app.apply(NavCommand.Back) })
         }
         Text(
-            text = "手柄：A 下一帧 · X 标记异常 · 触控板/扳机可直接点按钮",
+            text = text.controllerHint,
             color = Palette.secondary,
             fontSize = 15.sp,
         )

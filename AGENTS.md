@@ -50,6 +50,7 @@ app/src/main/java/com/mrniu/pixellens/
 │   ├── HomePage.kt              目录页（分区 + 自适应网格）
 │   ├── CheckHud.kt              检测时的信息卡与控制条
 │   ├── ReportPage.kt            结果报告
+│   ├── i18n/Strings.kt          界面文案（中文 / 英文），跟随系统语言
 │   ├── ui/Controls.kt           PillButton / Palette / VerdictDot 等基础控件
 │   ├── input/                   手柄 → NavCommand
 │   └── pattern/
@@ -180,7 +181,7 @@ data class CheckResult(
 
 这是一个画面为主的工具，**测试保持简单**，不要为它搭一套复杂的状态机测试框架。
 
-- 只测纯函数：检测项列表的顺序、帧参数换算（百分比 → ARGB）、结果汇总计数。
+- 只测纯函数：检测项列表的顺序、帧参数换算（百分比 → ARGB）、结果汇总计数、文案是否中英齐全。
 - 每个检测项**不需要**单独写测试；画面正确性靠真机确认。
 - 不引入 mocking 框架、不写 UI 测试、不追求覆盖率数字。
 - 新增检测项的交付标准：`core/` 的定义 + `content/` 的渲染 + 本文档第 5 节标为「已实现」。测试能写就写一行，写不出来不必硬凑。
@@ -326,13 +327,33 @@ LaunchedEffect(period) {
    画面，必须用 `pico-cli capture screenshot --spatial`。
 7. **回写文档** —— 第 5 节的表格加一行，并把实现进度行改成新的数字。
 
-## 10. 上架 PICO Vibe Lab
+## 10. 多语言、状态与静态画面安全
 
-- PICO 应用分 **PICO Store**（正式商店）与 **Vibe Lab**（开发者/实验内容渠道）。本项目走 Vibe Lab。
-- 提交前必须齐备：已签名 release APK、512×512 图标、≥3 张截图、中英文案、隐私说明（不联网不采集）、版本说明。
-- 签名与 CI 还原方式见 [CONTRIBUTING.md](CONTRIBUTING.md#签名与发布)。
-- 版本号：`versionCode` 每次提交必 +1；`versionName` 语义化，`0.x` 为 Vibe Lab 阶段，`1.0.0` 再考虑进 Store。
-- **待核对**（首次提交时补齐，不要凭印象写死）：Vibe Lab 对纯工具类应用的门槛、是否强制英文文案、Full 沉浸类应用的额外要求、审核周期与重提规则。
+### 多语言
+
+- 跟随系统语言：`zh` 开头用中文，其余用英文。判断只在一处，不散落到页面里。
+- 所有面向用户的文案必须中英成对：
+  - 检测项、帧名、分组名在 `core/` 里用 `LocalizedText(zh, en)`，和检测定义写在同一行；
+  - 页面骨架与按钮在 `content/i18n/Strings.kt`，两个实现（`Chinese` / `English`）共享一个接口，漏字段编译不过。
+- 不要在 Composable 里写死中文；不要为文案建资源 ID 映射表，两份定义放一起更不容易漏。
+- 检测画面里画出来的文字（PH-08 文字清晰度等）保持语言中立，只放品牌与数字。
+- 新增语言：在 `Strings.forLanguage` 加分支，并让 `LocalizedText` 支持第三种文本。`CheckCatalogTest` 会检查中英都非空。
+
+### 不持久化
+
+- 应用**不写任何持久化数据**：没有 SharedPreferences、DataStore、文件、数据库。
+- 每次启动都是独立的一次检测，进程结束状态即丢，换人、换机器不会带上一次的结果。
+- `allowBackup="false"`，不参与系统备份与换机迁移。
+- 结果靠用户自己截图；需要导出时另立需求，不要顺手落盘。
+
+### 静态画面与自动退出
+
+静态画面停留过久会在面板上留下残影，极端情况下烧屏。这条是产品级约束，不是可选项：
+
+- 目录页底部固定显示警告。
+- **30 秒无操作**：检测页停止本次检测并回到目录；已在目录页则退出应用。实现见 `HomeStage.IDLE_TIMEOUT_MILLIS` 与 `AppState.onIdleTimeout()`。
+- 头部轻微转动不算操作，只有明确的导航/按钮输入才重置计时——否则人盯着画面不动时保护会失效。
+- 改超时时长要同步三处：常量、目录页警告文案（`Strings.burnInWarning`）、README。
 
 ## 11. 变更与提交
 

@@ -2,14 +2,17 @@
 
 package com.mrniu.pixellens.core
 
+/** 目录里的短写法：同一行的中英文放在一起，改的时候不会漏掉另一半。 */
+private fun l(zh: String, en: String) = LocalizedText(zh, en)
+
 /** 检测项分组，对应界面上的分区。 */
-enum class CheckGroup(val title: String) {
-    BASIC("基础画面"),
-    COLOR("色彩与亮度"),
-    UNIFORMITY("缺陷与均匀性"),
-    MOTION("动态"),
-    VR("VR 特有"),
-    REPORT("汇总"),
+enum class CheckGroup(val title: LocalizedText) {
+    BASIC(l("基础画面", "Basics")),
+    COLOR(l("色彩与亮度", "Color & Brightness")),
+    UNIFORMITY(l("缺陷与均匀性", "Defects & Uniformity")),
+    MOTION(l("动态", "Motion")),
+    VR(l("VR 特有", "VR-Specific")),
+    REPORT(l("汇总", "Summary")),
 }
 
 /**
@@ -22,9 +25,9 @@ enum class CheckGroup(val title: String) {
  */
 data class CheckSpec(
     val id: String,
-    val title: String,
+    val title: LocalizedText,
     val group: CheckGroup,
-    val purpose: String,
+    val purpose: LocalizedText,
     val frames: List<FrameSpec>,
 )
 
@@ -36,40 +39,40 @@ data class CheckSpec(
  */
 object CheckCatalog {
 
-    private fun solid(label: String, argb: Int) = FrameSpec.Solid(label, argb)
+    private fun solid(label: LocalizedText, argb: Int) = FrameSpec.Solid(label, argb)
 
-    private fun pattern(label: String, spec: PatternSpec, resolution: Int = 2048) =
+    private fun pattern(label: LocalizedText, spec: PatternSpec, resolution: Int = 2048) =
         FrameSpec.Pattern(label, spec, resolution)
 
-    private fun custom(label: String, key: String) = FrameSpec.Custom(label, key)
+    private fun custom(label: LocalizedText, key: String) = FrameSpec.Custom(label, key)
 
     val all: List<CheckSpec> = listOf(
         // ---------------------------------------------------------------- A. 基础画面
         CheckSpec(
             id = "PH-01",
-            title = "纯色循环",
+            title = l("纯色循环", "Solid Colors"),
             group = CheckGroup.BASIC,
-            purpose = "视线扫过画面，找常亮/常暗的点和色偏；顺便确认左右眼是否一致。",
+            purpose = l("视线扫过画面，找常亮/常暗的点和色偏；顺便确认左右眼是否一致。", "Sweep your eyes across each field to find stuck or dead pixels and color casts, and confirm both eyes agree."),
             frames = listOf(
-                solid("白", Argb.WHITE),
-                solid("黑", Argb.BLACK),
-                solid("红", Argb.RED),
-                solid("绿", Argb.GREEN),
-                solid("蓝", Argb.BLUE),
-                solid("青", Argb.CYAN),
-                solid("品红", Argb.MAGENTA),
-                solid("黄", Argb.YELLOW),
+                solid(l("白", "White"), Argb.WHITE),
+                solid(l("黑", "Black"), Argb.BLACK),
+                solid(l("红", "Red"), Argb.RED),
+                solid(l("绿", "Green"), Argb.GREEN),
+                solid(l("蓝", "Blue"), Argb.BLUE),
+                solid(l("青", "Cyan"), Argb.CYAN),
+                solid(l("品红", "Magenta"), Argb.MAGENTA),
+                solid(l("黄", "Yellow"), Argb.YELLOW),
             ),
         ),
         CheckSpec(
             id = "PH-02",
-            title = "坏点定位",
+            title = l("坏点定位", "Pixel Locator"),
             group = CheckGroup.BASIC,
-            purpose = "发现坏点后切到网格，记住它在第几行第几列。",
+            purpose = l("发现坏点后切到网格，记住它在第几行第几列。", "Once you spot a dead pixel, switch to the grid and note its row and column."),
             frames = listOf(
-                solid("黑场", Argb.BLACK),
+                solid(l("黑场", "Black"), Argb.BLACK),
                 pattern(
-                    "16×8 网格",
+                    l("16×8 网格", "16×8 grid"),
                     PatternSpec.Grid(
                         spacingPx = 128,
                         linePx = 3,
@@ -82,80 +85,80 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "PH-03",
-            title = "灰阶阶梯",
+            title = l("灰阶阶梯", "Gray Steps"),
             group = CheckGroup.BASIC,
-            purpose = "相邻两级能不能分开；最低几级开始并成一片。",
+            purpose = l("相邻两级能不能分开；最低几级开始并成一片。", "Can you separate adjacent steps, and at which dark level do they merge?"),
             frames = listOf(
                 pattern(
-                    "16 级",
+                    l("16 级", "16 levels"),
                     PatternSpec.GraySteps(levels = (0..15).map { it * 17 }),
                 ),
             ),
         ),
         CheckSpec(
             id = "PH-04",
-            title = "单级灰阶",
+            title = l("单级灰阶", "Single Gray Levels"),
             group = CheckGroup.BASIC,
-            purpose = "1% 与 5% 是否可辨；100% 是否发灰。",
+            purpose = l("1% 与 5% 是否可辨；100% 是否发灰。", "Can you tell 1% from 5%, and does 100% look gray?"),
             frames = listOf(0, 1, 5, 50, 95, 99, 100).map { percent ->
-                solid("$percent%", Argb.grayPercent(percent))
+                solid(l("$percent%", "$percent%"), Argb.grayPercent(percent))
             },
         ),
         CheckSpec(
             id = "PH-05",
-            title = "渐变",
+            title = l("渐变", "Gradients"),
             group = CheckGroup.BASIC,
-            purpose = "渐变里有没有明显台阶或色带。",
+            purpose = l("渐变里有没有明显台阶或色带。", "Look for visible steps or banding in the gradient."),
             frames = listOf(
                 pattern(
-                    "水平灰度",
+                    l("水平灰度", "Horizontal gray"),
                     PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.HORIZONTAL),
                 ),
                 pattern(
-                    "水平 RGB",
+                    l("水平 RGB", "Horizontal RGB"),
                     PatternSpec.Gradient(Argb.RED, Argb.BLUE, GradientAxis.HORIZONTAL),
                 ),
                 pattern(
-                    "对角灰度",
+                    l("对角灰度", "Diagonal gray"),
                     PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.DIAGONAL),
                 ),
             ),
         ),
         CheckSpec(
             id = "PH-06",
-            title = "棋盘格",
+            title = l("棋盘格", "Checkerboard"),
             group = CheckGroup.BASIC,
-            purpose = "棋盘是否清晰，有没有摩尔纹或糊成一片。",
+            purpose = l("棋盘是否清晰，有没有摩尔纹或糊成一片。", "Is the checkerboard sharp, or blurred with moire?"),
             frames = listOf(1, 2, 4, 8).map { cell ->
                 pattern(
-                    "$cell px",
+                    l("$cell px", "$cell px"),
                     PatternSpec.Checker(cell, Argb.WHITE, Argb.BLACK),
                 )
             },
         ),
         CheckSpec(
             id = "PH-07",
-            title = "解析力",
+            title = l("解析力", "Sharpness"),
             group = CheckGroup.BASIC,
-            purpose = "星芒中心是否糊、边缘线是否粘连。",
+            purpose = l("星芒中心是否糊、边缘线是否粘连。", "Is the center of the star blurred, and do edge lines merge?"),
             frames = listOf(
-                pattern("西门子星", PatternSpec.Star(72, Argb.WHITE, Argb.BLACK)),
+                pattern(l("西门子星", "Siemens star"), PatternSpec.Star(72, Argb.WHITE, Argb.BLACK)),
                 pattern(
-                    "细线网格",
+                    l("细线网格", "Fine grid"),
                     PatternSpec.Grid(8, 1, Argb.WHITE, Argb.BLACK),
                 ),
             ),
         ),
         CheckSpec(
             id = "PH-08",
-            title = "文字清晰度",
+            title = l("文字清晰度", "Text Clarity"),
             group = CheckGroup.BASIC,
-            purpose = "最小字号能否读清、边缘是否发虚。",
+            purpose = l("最小字号能否读清、边缘是否发虚。", "Can you read the smallest size, and do the edges look soft?"),
             frames = listOf(96, 64, 44, 32, 24).map { size ->
                 pattern(
-                    "$size px",
+                    l("$size px", "$size px"),
                     PatternSpec.Text(
-                        content = "PixelLens 像素镜 0123456789",
+                        content = "PixelLens 0123456789 ABC",
                         sizePx = size,
                         foregroundArgb = Argb.WHITE,
                         backgroundArgb = Argb.BLACK,
@@ -165,40 +168,40 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "PH-09",
-            title = "满幅检查",
+            title = l("满幅检查", "Full-Field Check"),
             group = CheckGroup.BASIC,
-            purpose = "边框是否完整可见，有没有黑边或被裁切。",
+            purpose = l("边框是否完整可见，有没有黑边或被裁切。", "Is the border complete, with no black margins or cropped edges?"),
             frames = listOf(
-                pattern("白框", PatternSpec.Border(Argb.BLACK, Argb.WHITE, 2)),
-                pattern("黑框", PatternSpec.Border(Argb.WHITE, Argb.BLACK, 2)),
+                pattern(l("白框", "White border"), PatternSpec.Border(Argb.BLACK, Argb.WHITE, 2)),
+                pattern(l("黑框", "Black border"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 2)),
             ),
         ),
 
         // ---------------------------------------------------------------- B. 色彩与亮度
         CheckSpec(
             id = "PH-10",
-            title = "色带与抖动",
+            title = l("色带与抖动", "Banding & Dithering"),
             group = CheckGroup.COLOR,
-            purpose = "是否有竖条台阶；抖动是否可见颗粒。",
+            purpose = l("是否有竖条台阶；抖动是否可见颗粒。", "Any vertical steps, and does the dither pattern show visible grain?"),
             frames = listOf(
                 pattern(
-                    "平滑渐变",
+                    l("平滑渐变", "Smooth gradient"),
                     PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.HORIZONTAL),
                 ),
                 pattern(
-                    "64 级量化",
+                    l("64 级量化", "64-level quantized"),
                     PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.HORIZONTAL, bands = 64),
                 ),
             ),
         ),
         CheckSpec(
             id = "PH-11",
-            title = "伽马",
+            title = l("伽马", "Gamma"),
             group = CheckGroup.COLOR,
-            purpose = "哪个方块与背景融合，估计伽马偏高还是偏低。",
+            purpose = l("哪个方块与背景融合，估计伽马偏高还是偏低。", "Which block blends into the background tells you whether gamma runs high or low."),
             frames = listOf(
                 pattern(
-                    "50% 灰底",
+                    l("50% 灰底", "50% gray background"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.gray(128),
                         blockColors = listOf(100, 112, 120, 124, 127, 129, 132, 136, 144, 156)
@@ -211,12 +214,12 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "PH-12",
-            title = "黑位与白位",
+            title = l("黑位与白位", "Black & White Clipping"),
             group = CheckGroup.COLOR,
-            purpose = "最暗/最亮几档消失，也就是剪切点在哪。",
+            purpose = l("最暗/最亮几档消失，也就是剪切点在哪。", "Which darkest and brightest steps vanish: that is the clipping point."),
             frames = listOf(
                 pattern(
-                    "暗部 1–5%",
+                    l("暗部 1–5%", "Shadows 1–5%"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.BLACK,
                         blockColors = (1..5).map { Argb.grayPercent(it) },
@@ -225,7 +228,7 @@ object CheckCatalog {
                     ),
                 ),
                 pattern(
-                    "高光 95–100%",
+                    l("高光 95–100%", "Highlights 95–100%"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.WHITE,
                         blockColors = (95..100).map { Argb.grayPercent(it) },
@@ -237,13 +240,13 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "PH-13",
-            title = "色温一致性",
+            title = l("色温一致性", "White Balance Consistency"),
             group = CheckGroup.COLOR,
-            purpose = "白场是否偏黄或偏蓝；左右眼是否一致。",
+            purpose = l("白场是否偏黄或偏蓝；左右眼是否一致。", "Does white lean yellow or blue, and do both eyes agree?"),
             frames = listOf(
-                solid("纯白", Argb.WHITE),
+                solid(l("纯白", "Pure white"), Argb.WHITE),
                 pattern(
-                    "冷暖参考",
+                    l("冷暖参考", "Warm/cool reference"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.gray(128),
                         blockColors = listOf(0xFFFFF1DC.toInt(), Argb.WHITE, 0xFFDCE8FF.toInt()),
@@ -255,24 +258,24 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "PH-14",
-            title = "亮度阶梯",
+            title = l("亮度阶梯", "Brightness Ladder"),
             group = CheckGroup.COLOR,
-            purpose = "每一档亮度是否均匀递进，有没有跳变。",
+            purpose = l("每一档亮度是否均匀递进，有没有跳变。", "Does brightness step evenly, or does it jump?"),
             frames = listOf(
                 pattern(
-                    "10 档白",
+                    l("10 档白", "10 white steps"),
                     PatternSpec.GraySteps(levels = (1..10).map { it * 255 / 10 }),
                 ),
             ),
         ),
         CheckSpec(
             id = "PH-15",
-            title = "饱和度",
+            title = l("饱和度", "Saturation"),
             group = CheckGroup.COLOR,
-            purpose = "低饱和档是否并阶、偏色。",
+            purpose = l("低饱和档是否并阶、偏色。", "Do low-saturation steps merge or shift in hue?"),
             frames = listOf(
                 pattern(
-                    "红",
+                    l("红", "Red"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.gray(64),
                         blockColors = listOf(
@@ -287,7 +290,7 @@ object CheckCatalog {
                     ),
                 ),
                 pattern(
-                    "绿",
+                    l("绿", "Green"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.gray(64),
                         blockColors = listOf(
@@ -302,7 +305,7 @@ object CheckCatalog {
                     ),
                 ),
                 pattern(
-                    "蓝",
+                    l("蓝", "Blue"),
                     PatternSpec.Blocks(
                         backgroundArgb = Argb.gray(64),
                         blockColors = listOf(
@@ -322,96 +325,96 @@ object CheckCatalog {
         // ---------------------------------------------------------------- C. 缺陷与均匀性
         CheckSpec(
             id = "PH-16",
-            title = "灰场均匀性",
+            title = l("灰场均匀性", "Gray Field Uniformity"),
             group = CheckGroup.UNIFORMITY,
-            purpose = "盯住中央，用余光找发亮/发暗的区块（mura）。",
+            purpose = l("盯住中央，用余光找发亮/发暗的区块（mura）。", "Fix on the center and use peripheral vision to find bright or dark patches (mura)."),
             frames = listOf(25, 50, 75).map { percent ->
-                solid("$percent% 灰", Argb.grayPercent(percent))
+                solid(l("$percent% 灰", "$percent% gray"), Argb.grayPercent(percent))
             },
         ),
         CheckSpec(
             id = "PH-17",
-            title = "纯色均匀性",
+            title = l("纯色均匀性", "Solid Color Uniformity"),
             group = CheckGroup.UNIFORMITY,
-            purpose = "同色场里有没有一块块色差。",
+            purpose = l("同色场里有没有一块块色差。", "Look for patches of a different tint inside a single color field."),
             frames = listOf(
-                solid("红", Argb.RED),
-                solid("绿", Argb.GREEN),
-                solid("蓝", Argb.BLUE),
+                solid(l("红", "Red"), Argb.RED),
+                solid(l("绿", "Green"), Argb.GREEN),
+                solid(l("蓝", "Blue"), Argb.BLUE),
             ),
         ),
         CheckSpec(
             id = "PH-18",
-            title = "低亮灰扫查",
+            title = l("低亮灰扫查", "Low-Light Gray Sweep"),
             group = CheckGroup.UNIFORMITY,
-            purpose = "低亮下最容易暴露 mura 与脏污。",
+            purpose = l("低亮下最容易暴露 mura 与脏污。", "Low brightness is where mura and smudges show up most clearly."),
             frames = listOf(5, 10).map { percent ->
-                solid("$percent% 灰", Argb.grayPercent(percent))
+                solid(l("$percent% 灰", "$percent% gray"), Argb.grayPercent(percent))
             },
         ),
         CheckSpec(
             id = "PH-19",
-            title = "残影/烧屏",
+            title = l("残影/烧屏", "Image Retention & Burn-in"),
             group = CheckGroup.UNIFORMITY,
-            purpose = "灰场上有没有留下上一帧的轮廓。",
+            purpose = l("灰场上有没有留下上一帧的轮廓。", "Does the previous frame leave an outline on the gray field?"),
             frames = listOf(
-                pattern("高对比棋盘", PatternSpec.Checker(128, Argb.WHITE, Argb.BLACK)),
-                solid("50% 灰", Argb.grayPercent(50)),
+                pattern(l("高对比棋盘", "High-contrast checkerboard"), PatternSpec.Checker(128, Argb.WHITE, Argb.BLACK)),
+                solid(l("50% 灰", "50% gray"), Argb.grayPercent(50)),
             ),
         ),
         CheckSpec(
             id = "PH-20",
-            title = "表面缺陷",
+            title = l("表面缺陷", "Surface Defects"),
             group = CheckGroup.UNIFORMITY,
-            purpose = "面板划痕、指纹、灰尘在纯色场上最明显。",
+            purpose = l("面板划痕、指纹、灰尘在纯色场上最明显。", "Scratches, fingerprints and dust are most visible on a flat color field."),
             frames = listOf(
-                solid("纯黑", Argb.BLACK),
-                solid("纯白", Argb.WHITE),
+                solid(l("纯黑", "Pure black"), Argb.BLACK),
+                solid(l("纯白", "Pure white"), Argb.WHITE),
             ),
         ),
 
         // ---------------------------------------------------------------- D. 动态
         CheckSpec(
             id = "PH-21",
-            title = "拖影",
+            title = l("拖影", "Motion Blur"),
             group = CheckGroup.MOTION,
-            purpose = "方块后面有没有持续影子。",
+            purpose = l("方块后面有没有持续影子。", "Does the moving block leave a trailing shadow?"),
             frames = listOf(4000, 2500, 1500).map { period ->
                 pattern(
-                    "${period / 1000f} 秒/趟",
+                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
                     PatternSpec.MovingBlock(Argb.BLACK, Argb.WHITE, 160, period),
                 )
             },
         ),
         CheckSpec(
             id = "PH-22",
-            title = "余像",
+            title = l("余像", "Afterimage"),
             group = CheckGroup.MOTION,
-            purpose = "黑场上是否残留亮斑，多久消失。",
+            purpose = l("黑场上是否残留亮斑，多久消失。", "Does a bright patch linger on the black field, and for how long?"),
             frames = listOf(
-                solid("白块停留", Argb.WHITE),
-                solid("切黑", Argb.BLACK),
+                solid(l("白块停留", "White patch (hold)"), Argb.WHITE),
+                solid(l("切黑", "Cut to black"), Argb.BLACK),
             ),
         ),
         CheckSpec(
             id = "PH-23",
-            title = "闪烁/PWM",
+            title = l("闪烁/PWM", "Flicker (PWM)"),
             group = CheckGroup.MOTION,
-            purpose = "是否感到闪烁或眼疲劳，低亮度最明显。",
+            purpose = l("是否感到闪烁或眼疲劳，低亮度最明显。", "Do you notice flicker or eye strain? It is strongest at low brightness."),
             frames = listOf(10, 30, 50).map { percent ->
-                solid("$percent% 灰", Argb.grayPercent(percent))
+                solid(l("$percent% 灰", "$percent% gray"), Argb.grayPercent(percent))
             },
         ),
         CheckSpec(
             id = "PH-24",
-            title = "动态文字",
+            title = l("动态文字", "Moving Text"),
             group = CheckGroup.MOTION,
-            purpose = "运动中能否读清。",
+            purpose = l("运动中能否读清。", "Can you read the text while it moves?"),
             frames = listOf(6000, 4000, 2500).map { period ->
                 pattern(
-                    "${period / 1000f} 秒/趟",
+                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
                     PatternSpec.ScrollingText(
-                        content = "PixelLens 动态文字 0123456789",
+                        content = "PixelLens MOVING TEXT 0123456789",
                         sizePx = 72,
                         foregroundArgb = Argb.WHITE,
                         backgroundArgb = Argb.BLACK,
@@ -424,23 +427,23 @@ object CheckCatalog {
         // ---------------------------------------------------------------- E. VR 特有
         CheckSpec(
             id = "VR-01",
-            title = "单眼遮罩",
+            title = l("单眼遮罩", "Single-Eye Mask"),
             group = CheckGroup.VR,
-            purpose = "分别看左右面板，定位单侧问题。",
+            purpose = l("分别看左右面板，定位单侧问题。", "View each panel separately to isolate a one-sided problem."),
             frames = listOf(
-                FrameSpec.Stereo("左眼", Argb.WHITE, Argb.BLACK),
-                FrameSpec.Stereo("右眼", Argb.BLACK, Argb.WHITE),
-                solid("双眼", Argb.WHITE),
+                FrameSpec.Stereo(l("左眼", "Left eye"), Argb.WHITE, Argb.BLACK),
+                FrameSpec.Stereo(l("右眼", "Right eye"), Argb.BLACK, Argb.WHITE),
+                solid(l("双眼", "Both eyes"), Argb.WHITE),
             ),
         ),
         CheckSpec(
             id = "VR-02",
-            title = "双眼对齐",
+            title = l("双眼对齐", "Binocular Alignment"),
             group = CheckGroup.VR,
-            purpose = "左右眼的十字是否重合，有没有上下/左右错位。",
+            purpose = l("左右眼的十字是否重合，有没有上下/左右错位。", "Do the crosshairs line up, or is there horizontal or vertical misalignment?"),
             frames = listOf(
                 pattern(
-                    "十字网格",
+                    l("十字网格", "Crosshair grid"),
                     PatternSpec.Grid(
                         spacingPx = 64,
                         linePx = 2,
@@ -453,67 +456,67 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "VR-03",
-            title = "双眼亮度匹配",
+            title = l("双眼亮度匹配", "Eye Brightness Match"),
             group = CheckGroup.VR,
-            purpose = "两只眼睛看到的白色亮度是否一致。",
+            purpose = l("两只眼睛看到的白色亮度是否一致。", "Do both eyes see the same white brightness?"),
             frames = listOf(
-                FrameSpec.Stereo("左白右黑", Argb.WHITE, Argb.BLACK),
-                FrameSpec.Stereo("左黑右白", Argb.BLACK, Argb.WHITE),
+                FrameSpec.Stereo(l("左白右黑", "Left white, right black"), Argb.WHITE, Argb.BLACK),
+                FrameSpec.Stereo(l("左黑右白", "Left black, right white"), Argb.BLACK, Argb.WHITE),
             ),
         ),
         CheckSpec(
             id = "VR-04",
-            title = "双眼色温匹配",
+            title = l("双眼色温匹配", "Eye White Balance Match"),
             group = CheckGroup.VR,
-            purpose = "左右眼色温是否一致。",
+            purpose = l("左右眼色温是否一致。", "Do both eyes see the same white balance?"),
             frames = listOf(
-                FrameSpec.Stereo("左暖右冷", 0xFFFFF1DC.toInt(), 0xFFDCE8FF.toInt()),
-                FrameSpec.Stereo("左冷右暖", 0xFFDCE8FF.toInt(), 0xFFFFF1DC.toInt()),
+                FrameSpec.Stereo(l("左暖右冷", "Left warm, right cool"), 0xFFFFF1DC.toInt(), 0xFFDCE8FF.toInt()),
+                FrameSpec.Stereo(l("左冷右暖", "Left cool, right warm"), 0xFFDCE8FF.toInt(), 0xFFFFF1DC.toInt()),
             ),
         ),
         CheckSpec(
             id = "VR-05",
-            title = "色差/紫边",
+            title = l("色差/紫边", "Chromatic Aberration"),
             group = CheckGroup.VR,
-            purpose = "边缘是否出现彩色描边（色散）。",
-            frames = listOf(custom("白线白点", "vr.chromatic")),
+            purpose = l("边缘是否出现彩色描边（色散）。", "Do edges show colored fringing (dispersion)?"),
+            frames = listOf(custom(l("白线白点", "White lines and dots"), "vr.chromatic")),
         ),
         CheckSpec(
             id = "VR-06",
-            title = "畸变与边缘拉伸",
+            title = l("畸变与边缘拉伸", "Distortion & Edge Stretch"),
             group = CheckGroup.VR,
-            purpose = "网格线是否笔直；边缘格子是否明显拉宽。",
+            purpose = l("网格线是否笔直；边缘格子是否明显拉宽。", "Are grid lines straight, and do edge cells stretch?"),
             frames = listOf(
                 pattern(
-                    "方格网格",
+                    l("方格网格", "Square grid"),
                     PatternSpec.Grid(96, 2, Argb.WHITE, Argb.BLACK),
                 ),
             ),
         ),
         CheckSpec(
             id = "VR-07",
-            title = "甜点区",
+            title = l("甜点区", "Sweet Spot"),
             group = CheckGroup.VR,
-            purpose = "转头看边缘时，清晰度下降多少。",
-            frames = listOf(custom("中心与四角", "vr.sweetSpot")),
+            purpose = l("转头看边缘时，清晰度下降多少。", "How much does clarity drop as you look toward the edges?"),
+            frames = listOf(custom(l("中心与四角", "Center and corners"), "vr.sweetSpot")),
         ),
         CheckSpec(
             id = "VR-08",
-            title = "视场边界",
+            title = l("视场边界", "FOV Boundary"),
             group = CheckGroup.VR,
-            purpose = "画面能铺到多边缘；有没有黑角。",
+            purpose = l("画面能铺到多边缘；有没有黑角。", "How far does the image reach, and are there black corners?"),
             frames = listOf(
-                pattern("边缘标记", PatternSpec.Border(Argb.WHITE, Argb.BLACK, 4)),
+                pattern(l("边缘标记", "Edge markers"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 4)),
             ),
         ),
         CheckSpec(
             id = "VR-09",
-            title = "纱窗效应",
+            title = l("纱窗效应", "Screen Door Effect"),
             group = CheckGroup.VR,
-            purpose = "是否看到网格状颗粒（SDE）。",
+            purpose = l("是否看到网格状颗粒（SDE）。", "Do you see a mesh-like grain (screen door effect)?"),
             frames = listOf(
                 pattern(
-                    "1 px 棋盘",
+                    l("1 px 棋盘", "1 px checkerboard"),
                     PatternSpec.Checker(1, Argb.WHITE, Argb.BLACK),
                     resolution = 4096,
                 ),
@@ -521,25 +524,25 @@ object CheckCatalog {
         ),
         CheckSpec(
             id = "VR-10",
-            title = "融合压力",
+            title = l("融合压力", "Fusion Stress"),
             group = CheckGroup.VR,
-            purpose = "能否轻松融合成单一图像，有无重影。",
-            frames = listOf(custom("视差目标", "vr.fusion")),
+            purpose = l("能否轻松融合成单一图像，有无重影。", "Does it fuse into a single image easily, or double?"),
+            frames = listOf(custom(l("视差目标", "Parallax target"), "vr.fusion")),
         ),
         CheckSpec(
             id = "VR-11",
-            title = "瞳距适配",
+            title = l("瞳距适配", "IPD Fit"),
             group = CheckGroup.VR,
-            purpose = "调整 IPD 时，两个标记是否都能落在清晰区。",
-            frames = listOf(custom("中心单点", "vr.ipd")),
+            purpose = l("调整 IPD 时，两个标记是否都能落在清晰区。", "As you adjust IPD, do both markers land in the clear zone?"),
+            frames = listOf(custom(l("中心单点", "Center dot"), "vr.ipd")),
         ),
 
         // ---------------------------------------------------------------- F. 汇总
         CheckSpec(
             id = "R-01",
-            title = "结果报告",
+            title = l("结果报告", "Result Report"),
             group = CheckGroup.REPORT,
-            purpose = "汇总所有检测项结论、备注与设备信息。",
+            purpose = l("汇总所有检测项结论、备注与设备信息。", "Collects every verdict, note and device detail in one page."),
             frames = emptyList(),
         ),
     )

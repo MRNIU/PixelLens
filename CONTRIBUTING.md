@@ -124,7 +124,7 @@ keyPassword=***
 ./gradlew :app:assembleRelease
 ```
 
-产物在 `app/build/outputs/apk/release/app-release.apk`。没有 `keystore.properties` 时产出的是未签名包，**不能提交商店**。
+产物在 `app/build/outputs/apk/release/app-release.apk`。没有 `keystore.properties` 时产出的是未签名包，**不能对外分发**。
 
 CI 发布（`.github/workflows/release.yml`）在 `v*` tag 时从 secrets 还原密钥并打包，需要的 secrets：
 
@@ -134,8 +134,6 @@ CI 发布（`.github/workflows/release.yml`）在 `v*` tag 时从 secrets 还原
 | `KEYSTORE_PASSWORD` | keystore 口令 |
 | `KEY_ALIAS` | `pixellens` |
 | `KEY_PASSWORD` | key 口令 |
-
-上架流程与待核对项见 [AGENTS.md 第 7 节](AGENTS.md#7-上架-pico-vibe-lab)。
 
 ## 报告问题
 

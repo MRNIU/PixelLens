@@ -9,8 +9,8 @@ package com.mrniu.pixellens.core
  * 怎么画由 `content/` 层的渲染器决定，这样 `core/` 能保持纯 Kotlin、可被 JVM 测试覆盖。
  */
 sealed interface FrameSpec {
-    /** 显示在提示条上的帧名，例如「红」「灰阶 16 级」。 */
-    val label: String
+    /** 显示在提示条上的帧名，例如「红」/「Red」。中英双语定义见 [LocalizedText]。 */
+    val label: LocalizedText
 
     /**
      * 单色铺满。
@@ -21,7 +21,7 @@ sealed interface FrameSpec {
      * @property argb 0xAARRGGBB。检测画面一律不透明，alpha 固定为 0xFF。
      */
     data class Solid(
-        override val label: String,
+        override val label: LocalizedText,
         val argb: Int,
     ) : FrameSpec
 
@@ -32,7 +32,7 @@ sealed interface FrameSpec {
      * 需要更细的图案（纱窗、1 px 棋盘）时可以单独调高，代价是生成时间和显存。
      */
     data class Pattern(
-        override val label: String,
+        override val label: LocalizedText,
         val spec: PatternSpec,
         val resolutionPx: Int = 2048,
     ) : FrameSpec
@@ -43,7 +43,7 @@ sealed interface FrameSpec {
      * 没有注册绘制器时渲染器显示占位文字，不会崩溃——新增检测项可以先占位再补画面。
      */
     data class Custom(
-        override val label: String,
+        override val label: LocalizedText,
         val key: String,
     ) : FrameSpec
 
@@ -54,7 +54,7 @@ sealed interface FrameSpec {
      * 这是 VR 单眼检测的基础——同一块面板的两个显示区可以分别观察。
      */
     data class Stereo(
-        override val label: String,
+        override val label: LocalizedText,
         val leftArgb: Int,
         val rightArgb: Int,
     ) : FrameSpec

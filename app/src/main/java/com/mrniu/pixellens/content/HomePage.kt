@@ -22,9 +22,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mrniu.pixellens.content.i18n.LocalStrings
 import com.mrniu.pixellens.content.ui.ActionRow
 import com.mrniu.pixellens.content.ui.Palette
 import com.mrniu.pixellens.content.ui.PillButton
@@ -44,21 +47,25 @@ private val MIN_CHIP_WIDTH = 330.dp
 /** 列与列、行与行之间的间距。 */
 private val CHIP_GAP = 12.dp
 
+/** 列表底部渐隐高度：提示后面还有内容，而不是被面板裁掉。 */
+private val FADE_HEIGHT = 40.dp
+
 /**
  * 目录页。
  *
- * 33 个检测项按分组铺开，每一项都可以单独点进去跑；顶部是「全部跑一遍」。
- * 已经跑过的项带上结论圆点，方便补测。
+ * 全部检测项按分组铺开，每一项都可以单独点进去跑；顶部是「全部跑一遍」，
+ * 底部固定一条安全提示——静态画面停留过久会让面板留下残影。
  */
 @Composable
 internal fun HomePage(app: AppState) {
+    val text = LocalStrings.current
     Column(modifier = Modifier.fillMaxSize().padding(36.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
-                Text(text = "PixelLens 像素镜", color = Palette.text, fontSize = 42.sp)
+                Text(text = text.homeTitle, color = Palette.text, fontSize = 42.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "${CheckCatalog.runnable.size} 项检测 · 视线或手柄光标点选 · 低头可随时唤出控制条",
+                    text = text.homeSubtitle(CheckCatalog.runnable.size),
                     color = Palette.secondary,
                     fontSize = 18.sp,
                 )
@@ -66,33 +73,53 @@ internal fun HomePage(app: AppState) {
             Spacer(Modifier.weight(1f))
             ActionRow {
                 PillButton(
-                    text = "全部检测",
+                    text = text.startAll,
                     onClick = { app.apply(NavCommand.StartAll) },
                     tone = PillTone.PRIMARY,
                 )
-                PillButton("结果报告", { app.goReport() })
+                PillButton(text.report, { app.goReport() })
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(18.dp))
 
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            CheckGroup.entries
-                .filter { it != CheckGroup.REPORT }
-                .forEach { group ->
-                    GroupSection(app, group)
-                }
+        // 列表比面板高，滚动是正常的；底部渐隐告诉用户下面还有内容，
+        // 而不是让半行文字贴在面板边缘、看着像被裁掉。
+        Box(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                CheckGroup.entries
+                    .filter { it != CheckGroup.REPORT }
+                    .forEach { group ->
+                        GroupSection(app, group)
+                    }
+                Spacer(Modifier.height(FADE_HEIGHT))
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(FADE_HEIGHT)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Palette.background),
+                        ),
+                    ),
+            )
         }
+
+        Spacer(Modifier.height(14.dp))
+        Text(text = text.burnInWarning, color = Palette.warning, fontSize = 17.sp)
     }
 }
 
 @Composable
 private fun GroupSection(app: AppState, group: CheckGroup) {
+    val text = LocalStrings.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(text = group.title, color = Palette.secondary, fontSize = 20.sp)
+        Text(text = group.title.forLanguage(text.language), color = Palette.secondary, fontSize = 20.sp)
         BoxWithConstraints {
             // 面板宽度由物理尺寸换算而来，不同设备不一样；列数按实际宽度算，避免右侧被裁掉。
             val columns = ((maxWidth + CHIP_GAP) / (MIN_CHIP_WIDTH + CHIP_GAP))
@@ -118,7 +145,8 @@ private fun GroupSection(app: AppState, group: CheckGroup) {
 }
 
 @Composable
-private fun CheckChip(app: AppState, spec: CheckSpec, width: androidx.compose.ui.unit.Dp) {
+private fun CheckChip(app: AppState, spec: CheckSpec, width: Dp) {
+    val text = LocalStrings.current
     val verdict = app.session.resultFor(spec.id)?.verdict
     val dot = when (verdict) {
         Verdict.PASS -> Palette.pass
@@ -139,16 +167,20 @@ private fun CheckChip(app: AppState, spec: CheckSpec, width: androidx.compose.ui
         VerdictDot(dot)
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = "${spec.id}  ${spec.title}", color = Palette.text, fontSize = 19.sp)
-            if (spec.frames.isEmpty()) {
-                Text(text = "汇总页", color = Palette.secondary, fontSize = 15.sp)
-            } else {
-                Text(
-                    text = "${spec.frames.size} 帧",
-                    color = Palette.secondary,
-                    fontSize = 15.sp,
-                )
-            }
+            Text(
+                text = "${spec.id}  ${spec.title.forLanguage(text.language)}",
+                color = Palette.text,
+                fontSize = 19.sp,
+            )
+            Text(
+                text = if (spec.frames.isEmpty()) {
+                    text.summaryPage
+                } else {
+                    text.frameCount(spec.frames.size)
+                },
+                color = Palette.secondary,
+                fontSize = 15.sp,
+            )
         }
     }
 }

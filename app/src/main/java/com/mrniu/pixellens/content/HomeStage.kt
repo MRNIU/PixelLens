@@ -2,6 +2,9 @@
 
 package com.mrniu.pixellens.content
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -26,6 +31,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mrniu.pixellens.content.i18n.LocalStrings
+import com.mrniu.pixellens.content.i18n.Strings
+import com.mrniu.pixellens.content.i18n.systemLanguage
 import com.mrniu.pixellens.content.input.rememberControllerCommands
 import com.mrniu.pixellens.content.pattern.FrameSource
 import com.mrniu.pixellens.content.pattern.FullFieldPlane
@@ -52,6 +60,14 @@ import kotlinx.coroutines.withContext
 
 /** 控制条停留时间。检测画面必须干净，所以默认只出现几秒。 */
 private const val HUD_VISIBLE_MILLIS = 6000L
+
+/**
+ * 无操作超时。
+ *
+ * 检测画面大多是静态的，长时间停留会在面板上留下残影，极端情况下烧屏。
+ * 检测中到点就停止并回目录；留在目录页到点则退出应用，把画面留给系统。
+ */
+private const val IDLE_TIMEOUT_MILLIS = 30_000L
 
 /** UI 面板到眼睛的距离。比检测面近，保证绘制在画面之上。 */
 private const val PANEL_DISTANCE_METERS = 1.05f
@@ -87,6 +103,16 @@ private val OVERLAY_HEIGHT = 900.dp
  */
 @Composable
 fun HomeStage() {
+    // 跟随系统语言：配置变化时 language 变，整棵树取到新的文案。
+    val language = systemLanguage()
+    val strings = remember(language) { Strings.forLanguage(language) }
+    CompositionLocalProvider(LocalStrings provides strings) {
+        StageContent()
+    }
+}
+
+@Composable
+private fun StageContent() {
     val app = remember { AppState() }
     val controllerCommands = rememberControllerCommands()
 
@@ -138,6 +164,18 @@ fun HomeStage() {
         val rotation = hmdData?.hmdPose?.rotation ?: return@LaunchedEffect
         // 旋转 (0,0,-1) 后的 Y 分量：2(wx - yz)，-1 是正下方。
         app.onHeadForward(2f * (rotation.w * rotation.x - rotation.y * rotation.z))
+    }
+
+    // 无操作保护：静态画面停留过久会留下残影，到点就停止检测、退回目录，再闲就退出。
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(500)
+            val idle = System.currentTimeMillis() - app.lastInputMillis
+            if (idle >= IDLE_TIMEOUT_MILLIS && !app.onIdleTimeout()) {
+                context.findActivity()?.finish()
+            }
+        }
     }
 
     val hudEnabled = app.page != Page.CHECK || app.hudVisible
@@ -312,4 +350,11 @@ private fun cameraAnchor(distanceMeters: Float): AnchorEntity =
 /** 在重组之间持有原生对象，避免把它们塞进 Compose 状态比较。 */
 private class Tracked<T : Any> {
     var value: T? = null
+}
+
+/** 从 Compose 的 Context 找到真正承载应用的 Activity，用来主动退出。 */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -72,7 +72,7 @@ class SessionTest {
         val session = SessionState.fullRun()
         assertEquals("PH-01", session.currentId)
         assertEquals(8, session.frameCount)
-        assertEquals("白", session.frame?.label)
+        assertEquals("白", session.frame?.label?.zh)
     }
 
     @Test

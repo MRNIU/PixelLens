@@ -34,6 +34,9 @@ internal object Palette {
     val pass = Color(0xFF3ECF8E)
     val fail = Color(0xFFFF5A6E)
     val skipped = Color(0xFFB08A3E)
+
+    /** 安全警告：比状态色更亮，避免在黑色面板上糊成一片。 */
+    val warning = Color(0xFFFFC24D)
 }
 
 internal enum class PillTone { NORMAL, PRIMARY, DANGER }

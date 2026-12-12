@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mrniu.pixellens.content.i18n.LocalStrings
 import com.mrniu.pixellens.content.ui.ActionRow
 import com.mrniu.pixellens.content.ui.Palette
 import com.mrniu.pixellens.content.ui.PillButton
@@ -40,16 +41,17 @@ import com.pico.spatial.ui.design.Text
  */
 @Composable
 internal fun ReportPage(app: AppState) {
+    val text = LocalStrings.current
     val results = app.session.results
     val passed = results.count { it.verdict == Verdict.PASS }
     val failed = results.count { it.verdict == Verdict.FAIL }
     val skipped = results.count { it.verdict == Verdict.SKIPPED }
 
     Column(modifier = Modifier.fillMaxSize().padding(36.dp)) {
-        Text(text = "检测报告", color = Palette.text, fontSize = 42.sp)
+        Text(text = text.reportTitle, color = Palette.text, fontSize = 42.sp)
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "${Build.MANUFACTURER} ${Build.MODEL} · ${results.size} 项已记录",
+            text = text.deviceLine("${Build.MANUFACTURER} ${Build.MODEL}", results.size),
             color = Palette.secondary,
             fontSize = 18.sp,
         )
@@ -57,9 +59,9 @@ internal fun ReportPage(app: AppState) {
         Spacer(Modifier.height(18.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            SummaryItem("通过", passed, Palette.pass)
-            SummaryItem("异常", failed, Palette.fail)
-            SummaryItem("跳过", skipped, Palette.skipped)
+            SummaryItem(text.pass, passed, Palette.pass)
+            SummaryItem(text.fail, failed, Palette.fail)
+            SummaryItem(text.skipped, skipped, Palette.skipped)
         }
 
         Spacer(Modifier.height(18.dp))
@@ -69,11 +71,7 @@ internal fun ReportPage(app: AppState) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (results.isEmpty()) {
-                Text(
-                    text = "还没有任何结果。回到目录选一项，或点「全部检测」。",
-                    color = Palette.secondary,
-                    fontSize = 18.sp,
-                )
+                Text(text = text.emptyResults, color = Palette.secondary, fontSize = 18.sp)
             }
             results.forEach { ResultRow(it) }
             val untouched = CheckCatalog.runnable.map { it.id }.filter { id ->
@@ -82,7 +80,7 @@ internal fun ReportPage(app: AppState) {
             if (untouched.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "未检测：${untouched.joinToString("、")}",
+                    text = text.notTested(untouched.joinToString(", ")),
                     color = Palette.secondary,
                     fontSize = 16.sp,
                 )
@@ -92,8 +90,8 @@ internal fun ReportPage(app: AppState) {
         Spacer(Modifier.height(18.dp))
 
         ActionRow {
-            PillButton("再测一次", { app.apply(NavCommand.Restart) }, tone = PillTone.PRIMARY)
-            PillButton("回到目录", { app.apply(NavCommand.Back) })
+            PillButton(text.runAgain, { app.apply(NavCommand.Restart) }, tone = PillTone.PRIMARY)
+            PillButton(text.backToMenu, { app.apply(NavCommand.Back) })
         }
     }
 }
@@ -109,6 +107,7 @@ private fun SummaryItem(label: String, count: Int, color: androidx.compose.ui.gr
 
 @Composable
 private fun ResultRow(result: CheckResult) {
+    val text = LocalStrings.current
     val spec = CheckCatalog.find(result.checkId)
     val color = when (result.verdict) {
         Verdict.PASS -> Palette.pass
@@ -116,9 +115,9 @@ private fun ResultRow(result: CheckResult) {
         Verdict.SKIPPED -> Palette.skipped
     }
     val label = when (result.verdict) {
-        Verdict.PASS -> "通过"
-        Verdict.FAIL -> "异常"
-        Verdict.SKIPPED -> "跳过"
+        Verdict.PASS -> text.pass
+        Verdict.FAIL -> text.fail
+        Verdict.SKIPPED -> text.skipped
     }
     Row(
         modifier = Modifier
@@ -130,7 +129,7 @@ private fun ResultRow(result: CheckResult) {
         VerdictDot(color)
         Spacer(Modifier.width(12.dp))
         Text(
-            text = "${result.checkId}  ${spec?.title ?: ""}",
+            text = "${result.checkId}  ${spec?.title?.forLanguage(text.language) ?: ""}",
             color = Palette.text,
             fontSize = 18.sp,
             modifier = Modifier.width(360.dp),

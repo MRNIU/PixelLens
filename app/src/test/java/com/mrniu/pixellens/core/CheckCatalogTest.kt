@@ -40,6 +40,28 @@ class CheckCatalogTest {
     }
 
     @Test
+    fun `所有文案都有中英两份`() {
+        val texts = buildList {
+            CheckGroup.entries.forEach { add(it.title) }
+            CheckCatalog.all.forEach { spec ->
+                add(spec.title)
+                add(spec.purpose)
+                spec.frames.forEach { add(it.label) }
+            }
+        }
+        texts.forEach { text ->
+            assertTrue(text.zh.isNotBlank(), "缺中文：$text")
+            assertTrue(text.en.isNotBlank(), "缺英文：$text")
+        }
+        // 跟随系统语言：zh 开头走中文，其余走英文。
+        val sample = LocalizedText("中文", "English")
+        assertEquals("中文", sample.forLanguage("zh"))
+        assertEquals("中文", sample.forLanguage("zh-Hans"))
+        assertEquals("English", sample.forLanguage("en"))
+        assertEquals("English", sample.forLanguage("ja"))
+    }
+
+    @Test
     fun `纯色帧分量在合法范围`() {
         CheckCatalog.all.flatMap { it.frames }.forEach { frame ->
             if (frame is FrameSpec.Solid) {

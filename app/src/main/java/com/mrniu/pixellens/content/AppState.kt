@@ -4,6 +4,7 @@ package com.mrniu.pixellens.content
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mrniu.pixellens.content.pattern.FullFieldPlane
@@ -47,6 +48,10 @@ internal class AppState {
 
     var plane: FullFieldPlane? = null
 
+    /** 最近一次用户操作的时刻。超时判断只看它，不看头部有没有在动。 */
+    var lastInputMillis by mutableLongStateOf(System.currentTimeMillis())
+        private set
+
     private var lookingDown = false
 
     fun startAll() {
@@ -74,6 +79,34 @@ internal class AppState {
     fun reveal() {
         hudVisible = true
         hudToken++
+        lastInputMillis = System.currentTimeMillis()
+    }
+
+    /**
+     * 无操作超时。
+     *
+     * 检测页停在静态画面上会让面板留下残影，所以超时后直接停止这次检测并回到目录；
+     * 报告页回目录；已经在目录页则返回 false，由调用方决定退出应用。
+     */
+    fun onIdleTimeout(): Boolean {
+        val now = System.currentTimeMillis()
+        lastInputMillis = now
+        return when (page) {
+            Page.CHECK -> {
+                session = session.quit(now)
+                page = Page.HOME
+                hudVisible = false
+                true
+            }
+
+            Page.REPORT -> {
+                page = Page.HOME
+                hudVisible = false
+                true
+            }
+
+            Page.HOME -> false
+        }
     }
 
     /** 计时到了就收起控制条。检测画面本身不该被任何东西挡着。 */
@@ -88,6 +121,7 @@ internal class AppState {
      */
     fun apply(command: NavCommand) {
         val now = System.currentTimeMillis()
+        lastInputMillis = now
         when (command) {
             NavCommand.Next -> if (page == Page.CHECK) session = session.advance(now)
             NavCommand.Mark -> if (page == Page.CHECK) session = session.mark()
