@@ -64,8 +64,10 @@ pico-cli app logcat --package com.mrniu.pixellens
 
 ### 验证的边界
 
-- `screencap` **抓不到 Spatial 画面**，只会得到几十字节的空图。Spatial 内容渲染在独立合成层，别把空截图当成渲染失败的证据。
-- 确认 Stage 是否起来，看日志：`adb logcat -d | grep -iE "stage|handleContainerStateChanged" | tail -5`。planar 版会看到 `name=PixelLensMain ... spatialApp=true`；stage 版没有窗口容器尺寸，应以画面真正铺满视场为准。
+- `adb shell screencap` **抓不到 Spatial 画面**，只会得到几十字节的空图。Spatial 内容渲染在独立合成层，别把空截图当成渲染失败的证据。
+- 要截 Spatial 画面，用 `pico-cli capture screenshot --spatial --size 4160x2176 --out shot.png`。`--size` 必填，用物理分辨率才能看出边缘像素有没有被覆盖。
+- 确认 Stage 是否起来，看日志：`adb logcat -d | grep -iE "stage|handleContainerStateChanged" | tail -5`。应能看到 `stageStyle=3, immersion=100`。
+- 需要读实时 ECS 树时，`pico-cli scene-inspector` 要求应用声明 `android.permission.INTERNET`。这个权限只在调试时临时加到 `app/src/debug/AndroidManifest.xml`，用完删掉，不要提交。
 - 涉及画面的改动，最终必须在真机上用眼睛确认。
 - 报告结果时给出实际命令与输出；失败就写失败，没跑的检查就写没跑。
 

@@ -45,10 +45,10 @@ app/src/main/java/com/mrniu/pixellens/
 ├── Main.kt              DefaultStage → PicoTheme → HomeStage
 ├── platform/            进程入口与 Activity（原则上不动）
 ├── content/             页面与画面
-│   ├── Checker.kt       检测项导航、切换、结果记录（待建）
-│   ├── pattern/         纯色、灰阶、渐变、棋盘格等平面画面（待建）
+│   ├── Checker.kt       检测项导航、手柄输入、结果记录
+│   ├── pattern/         纯色、灰阶、渐变、棋盘格等平面画面
 │   └── vr/              单眼、对齐、畸变、色差等 VR 专用画面（待建）
-└── core/                检测项定义、参数常量、结果模型（待建）
+└── core/                检测项定义、参数常量、结果模型（纯 Kotlin）
 ```
 
 | 包 | 职责 | 允许依赖 |
@@ -65,6 +65,8 @@ app/src/main/java/com/mrniu/pixellens/
 ## 5. 检测项清单
 
 本节是检测范围的唯一真源。实现与这里冲突时以这里为准，调整口径先改本节。
+
+实现进度：PH-01 已完成。
 
 ### 通用交互
 
