@@ -7,8 +7,9 @@
 - [x] 签名配置支持 `keystore.properties`，CI 可从 secrets 还原
 - [x] CI：单测 + lint + assembleDebug；tag 触发 release
 - [x] 产品、检测项、架构、环境、上架文档
-- [ ] 本机补齐 JDK 21 + Android SDK，跑通第一次 `assembleDebug`
-- [ ] 真机打开空窗口确认形态（planar 窗口、无崩溃）
+- [x] 本机补齐 JDK 21 + Android SDK，跑通第一次 `assembleDebug`（2026-12-12，BUILD SUCCESSFUL）
+- [x] 真机打开空窗口确认形态：容器 `PixelLensMain` 创建于 2160×1280，Compose 初始化正常，无崩溃
+- [ ] `pico-cli setup` 与 `project configure`（需要先装 Claude Code CLI；不影响构建）
 
 ## M1 · 最小可用（3 项检测）
 

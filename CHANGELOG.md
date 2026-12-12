@@ -17,3 +17,8 @@
 - 空窗口应用：`Main.kt` / `platform/` / `content/HomePage.kt`
 - 版本号与包名集中到 `gradle.properties`
 - 签名配置从 `keystore.properties` 读取
+
+### 验证
+
+- 2026-12-12：`assembleDebug` 通过（JDK 21.0.13.1 + AGP 8.13.2 + SDK 35），APK 33 MB
+- 2026-12-12：PICO Space Pro 安装并启动成功，窗口容器 `PixelLensMain` 创建于 2160×1280，无崩溃

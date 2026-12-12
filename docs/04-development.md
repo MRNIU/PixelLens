@@ -10,13 +10,31 @@
 | `pico-cli` | 1.x | `npm i -g @picoxr/pico-cli` |
 | `adb` | 任意近期版本 | 调试与安装 |
 
-**当前机器状态**：`pico-cli 1.0.0`、`adb`、Node 26 已装；**没有 JDK、没有 Android SDK**，`pico-cli setup` 尚未执行（region 未配置）。第一次真正构建前必须先补齐这两项：
+**当前机器状态（2026-12-12 实测）**：
+
+| 项 | 状态 |
+| --- | --- |
+| `pico-cli` | ✅ 1.0.0 |
+| JDK | ✅ 21.0.13.1，`/opt/homebrew/opt/openjdk@21`（`brew install openjdk@21`） |
+| Android SDK | ✅ `/opt/homebrew/share/android-commandlinetools`（platforms/android-35、build-tools/35.0.0、platform-tools） |
+| `local.properties` | ✅ 已指向上面的 SDK 目录（不入库） |
+| `pico-cli setup` | ⚠️ 未完成：Agent 插件环节要求 PATH 上有 `claude` CLI，本机只有桌面端 Claude，没有该命令 |
+| `pico-cli project configure` | ⚠️ 未执行（依赖 setup） |
+
+构建前导出的环境变量（当前 shell 里需要）：
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+```
+
+SDK 组件用 `sdkmanager` 安装；`brew install --cask android-commandlinetools` 的下载曾因网络截断失败，重试 `sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"` 才装齐。若再遇到 `Error reading Zip content`，直接重跑同一命令。
+
+Agent 插件可以先不装——**构建和调试不依赖它**，只影响 `pico-cli` 的知识库与 AI 辅助功能。要补的话，先装 Claude Code CLI 再执行：
 
 ```bash
 pico-cli setup --agent-tool claude-code --region cn --yes --format json
 ```
-
-`setup` 会安装 JDK、PICO 插件与知识库，写入用户级状态，需要本人确认后执行。
 
 ## 设备
 
@@ -49,13 +67,21 @@ adb shell am start -n com.mrniu.pixellens/.platform.LaunchActivity
 adb logcat -s PixelLens:V AndroidRuntime:E
 ```
 
-截图（用于验收画面是否真的全屏、是否被透明层干扰）：
+截图（用于确认布局）：
 
 ```bash
 adb exec-out screencap -p > /tmp/pixellens.png
 ```
 
-> 注意：系统截图通常只抓单眼或窗口，**不能代替人眼判断**，仅用于确认布局。
+> 实测结论：`screencap` **抓不到 Spatial 窗口内容**，只会得到几十字节的空图。Spatial 应用渲染在独立的合成层里，不是普通 Activity 的 surface。验收只能靠人眼、`dumpsys` 和日志——别把「截图是空的」当成渲染失败的证据。
+
+确认窗口容器是否真的起来：
+
+```bash
+adb logcat -d | grep "handleContainerStateChanged" | tail -3
+```
+
+正常会看到 `name=PixelLensMain ... size(2160, 1280, 1280) spatialApp=true`（1080×640 dp 在 320 dpi 下是 2 倍像素）。
 
 ## 项目脚手架
 
