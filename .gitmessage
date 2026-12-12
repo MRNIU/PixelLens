@@ -1,8 +1,12 @@
+<type>(<scope>): <subject>
 
-# <type>(<scope>): <subject>  50 字以内
+# type: feat|fix|refactor|perf|test|docs|build|ci|chore|style|revert
+# scope: 可选英文标识，例如 panel, input, core, build, ci, docs
+# subject: 中文优先，保留必要英文术语，不加句号
+# breaking change: 在 : 前加 !，例如 <type>(<scope>)!: <subject>
 #
-# type: feat | fix | docs | test | refactor | chore | ci
-# scope: panel | input | core | platform | build | docs
+# body: 说明为什么改、改了什么、风险与兼容性、验证方式
+# footer: 仅在有 issue 引用或 BREAKING CHANGE 时添加
 #
-# 正文说明「为什么」，不是「做了什么」。
-# 破坏性变更请加 BREAKING CHANGE: 段。
+# Signed-off-by 为必需项：使用 git commit -s 自动追加
+# 例：Signed-off-by: Niu Zhihong <zhihong@nzhnb.com>

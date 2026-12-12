@@ -19,8 +19,9 @@
 
 ## 检查项
 
+- [ ] 提交信息包含 `Signed-off-by`（`git commit -s`）
 - [ ] 涉及检测画面的改动，没有使用主题色、透明度、圆角或动画
 - [ ] `core/` 未引入 Android 依赖
-- [ ] 新增检测项已更新 `docs/02-test-suite.md`
+- [ ] 新增检测项已更新 `AGENTS.md` 第 5 节的检测项口径
 - [ ] 版本号变更已同步 `CHANGELOG.md`
 - [ ] 没有提交密钥、`local.properties`、`.pico-env.json`

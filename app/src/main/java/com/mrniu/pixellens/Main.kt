@@ -1,3 +1,5 @@
+// Copyright 2026 MRNIU
+
 package com.mrniu.pixellens
 
 import com.pico.spatial.ui.design.PicoTheme

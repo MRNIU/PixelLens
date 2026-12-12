@@ -4,10 +4,19 @@
 
 ## [Unreleased]
 
+### 变更
+
+- README 改为面向用户的产品说明，开发计划与技术细节移出
+- 删除 `docs/` 目录，工程知识并入 `AGENTS.md`，环境与发布流程并入 `CONTRIBUTING.md`
+- 源文件补 `Copyright 2026 MRNIU` 头
+- 提交规范要求 `Signed-off-by`，提交模板同步更新
+- 配置 `pico-cli setup` 与 `project configure`，生成物纳入 gitignore
+
+## [0.1.0] - 骨架
+
 ### 新增
 
 - 由 PICO 官方 `planar` 模板初始化的工程骨架（Spatial SDK 6.3.4）
-- 文档体系：产品定义、检测项清单、架构、开发环境、上架清单、路线图
 - CI：单测 + lint + debug 打包；`v*` tag 触发 release 打包并附 GitHub Release
 
 ## [0.1.0] - 骨架

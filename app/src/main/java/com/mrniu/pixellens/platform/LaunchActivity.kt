@@ -1,3 +1,5 @@
+// Copyright 2026 MRNIU
+
 package com.mrniu.pixellens.platform
 
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity

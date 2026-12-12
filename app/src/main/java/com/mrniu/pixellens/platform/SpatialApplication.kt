@@ -1,3 +1,5 @@
+// Copyright 2026 MRNIU
+
 package com.mrniu.pixellens.platform
 
 import android.app.Application

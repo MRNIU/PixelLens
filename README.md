@@ -1,104 +1,68 @@
 # PixelLens · 像素镜
 
-> 面向 PICO Space Pro 的 **VR 屏幕（显示面板）检测工具**。
-> 用一套沉浸式、可复现的画面，把「坏点、均匀性、灰阶、残影、色彩」这些只能靠眼睛判断的面板问题，变成有步骤、可记录的检测流程。
+给 PICO 头显验屏的工具。
 
-[![CI](https://github.com/MRNIU/PixelLens/actions/workflows/ci.yml/badge.svg)](https://github.com/MRNIU/PixelLens/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-PICO%20Spatial%20SDK%206.3-6f42c1.svg)](#技术栈)
+买新机器、收二手机，或者只是觉得「这块屏看着有点怪」的时候，用一个应用把屏幕该检查的地方走一遍：坏点、色带、亮度不均、拖影、左右眼差异。每一项都是全屏画面，看完给出结论，最后汇成一张可以截图的报告。
 
 ---
 
-## 这是什么
+## 能查出什么
 
-[bmcx 屏幕检测](https://screen.bmcx.com/) 是一套在浏览器里给显示器做体检的小工具：纯色、渐变、灰阶、坏点、拖影。PixelLens 把同样的事情搬到头显里——而且比网页版更严格：
-
-- **画面真正填满视场**。网页版受浏览器窗口、系统缩放和边框限制；在 VR 里可以做到单眼全屏、无遮挡地观察面板本身。
-- **左右眼可分别检测**。单眼模式能定位到具体是哪一块面板、哪个区域出问题，而不是「整体看着有点花」。
-- **检测结果是可回传的**。每项检测都记下「通过／异常／跳过」和备注，最后汇总成一份可以截图、导出的报告，用于保修、二手交易或产线抽检。
-
-一句话：**给 VR 头显做一次「验屏」。**
-
-## 当前状态
-
-| 阶段 | 内容 | 状态 |
+| 检查 | 你会看到 | 用来发现 |
 | --- | --- | --- |
-| M0 | 工程骨架、CI、文档、官方模板跑通 | ✅ 已完成 |
-| M1 | 首页导航 + 纯色 / 坏点 / 灰阶三项基础检测 | ⬜ 未开始 |
-| M2 | 均匀性、渐变与色带、残影、单眼模式 | ⬜ 未开始 |
-| M3 | 报告汇总与导出、多语言、Vibe Lab 上架 | ⬜ 未开始 |
+| 纯色循环 | 白、黑、红、绿、蓝、青、品红、黄八种整屏颜色 | 坏点、色偏、明显脏污 |
+| 坏点定位 | 黑底加一层参考网格 | 记住坏点在哪一格，方便描述给售后 |
+| 灰阶阶梯 | 16 级灰度条带，也能单级全屏 | 暗部并阶、发灰、发绿 |
+| 均匀性 | 25% / 50% / 75% 三档灰场 | 一块块发亮或发暗的区域（mura） |
+| 渐变 | 灰度渐变、RGB 渐变、对角渐变 | 渐变色带里的台阶 |
+| 残影 | 高对比方块三档速度移动 | 拖尾和余像 |
+| 单眼对比 | 同一画面只看左眼 / 只看右眼 | 左右面板亮度、色温是否一致 |
+| 报告 | 所有结论汇总 + 设备信息 | 留档、对比、二手交易凭证 |
 
-**仓库现在只有骨架**：能构建、能装到设备、打开是一个空窗口。检测功能按 [docs/02-test-suite.md](docs/02-test-suite.md) 的顺序逐步实现。
+## 怎么用
 
-## 名字
+1. 戴好头显，打开 PixelLens，眼前会出现一个可拖动的窗口。
+2. 选一项检查，或者直接「从头开始」。
+3. 画面会铺满视线。用余光扫过整块屏幕，注意有没有不该出现的东西。
+4. 手柄 `A` 翻到下一个画面，看完一项按「通过」或「异常」。
+5. 全部走完，报告页会列出每一项的结果和设备信息，系统截图保存即可。
 
-- 英文 **PixelLens**：一个用来「看像素」的镜片，简短、好念、商店里容易搜到。
-- 中文 **像素镜**：与英文同构，`镜` 同时指「透镜」和「验看」。
-- 包名 `com.mrniu.pixellens`。
+单项也可以单独进。只想看看有没有坏点，就跑「纯色循环」，不用整套走完。
 
-备选（未采用）：`PanelProof`（更偏产线）、`MuraLens`（更偏屏厂术语，普通用户不认识 mura）。
+## 支持设备
 
-## 技术栈
+- **PICO Space Pro**（当前开发和验证的机型）
+- 其他运行 PICO Spatial 的 4 系列头显尚未验证，装得上但不保证画面表现
 
-- **PICO Spatial SDK 6.3**（Gradle BOM `com.pico.spatial:bom:6.3.4`），官方 `planar` 模板形态：一个可缩放的 2D 窗口容器。
-- **Kotlin + Compose**（Spatial UI），`minSdk 35 / targetSdk 35`，仅 `arm64-v8a`。
-- **官方约定**：`Application` 里 `launch(::mainApp)`，窗口形态由 `AndroidManifest` 的 `pico.spatial.windowcontainer.*` meta-data 声明——保持与 `pico-cli project create` 生成的结构一致，方便后续升级模板。
+## 安装
 
-## 目录
+**Vibe Lab**：在头显里的 Vibe Lab 中搜索 PixelLens（上架后可用）。
 
-```
-PixelLens/
-├── app/                          # 唯一模块
-│   └── src/main/java/com/mrniu/pixellens/
-│       ├── Main.kt               # 应用根节点：WindowContainer → Theme → HomePage
-│       ├── platform/             # 进程入口与 Activity（尽量不动）
-│       └── content/              # 页面与检测画面
-├── docs/                         # 产品定义、检测项、架构、环境、上架
-├── gradle/libs.versions.toml     # 依赖版本唯一真源
-└── .github/workflows/            # CI 与 tag 发布
-```
-
-## 快速开始
-
-前置：Node.js ≥ 20、JDK 21、Android SDK（`platforms;android-35`）、设备已 `adb` 连通。
+**侧载 APK**：从 [Releases](https://github.com/MRNIU/PixelLens/releases) 下载后安装。
 
 ```bash
-git clone https://github.com/MRNIU/PixelLens.git && cd PixelLens
-./gradlew :app:assembleDebug
+adb install -r PixelLens-<version>.apk
 ```
 
-安装并在设备上启动：
+## 已知限制
 
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.mrniu.pixellens/.platform.LaunchActivity
-```
+- 这是**主观检测**工具：它把该看的地方摆到你眼前，结论由你的眼睛给。不做摄像头回读，也不做量化测量。
+- 不检查陀螺仪、手柄、摄像头、麦克风。
+- 不同头显的面板差异很大，`异常` 只代表「你看到了不对劲」，不代表「设备坏了」。
 
-用官方 CLI 更省事（它会自动选设备、拉日志）：
+## 隐私
 
-```bash
-pico-cli app install app/build/outputs/apk/debug/app-debug.apk --replace
-pico-cli app launch com.mrniu.pixellens
-pico-cli app logcat --package com.mrniu.pixellens
-```
+不联网、不采集、不上传。没有账号，没有分析埋点，没有广告。检查结果只留在设备本地，截图由你自己保存和分享。
 
-版本号改 `gradle.properties` 里的 `pixellens.versionCode` / `pixellens.versionName`。签名、发布流程见 [docs/05-publishing.md](docs/05-publishing.md)。
+## 反馈
 
-## 文档
-
-| 文档 | 内容 |
-| --- | --- |
-| [docs/01-product.md](docs/01-product.md) | 目标用户、使用场景、与网页版屏幕检测的取舍 |
-| [docs/02-test-suite.md](docs/02-test-suite.md) | 检测项清单、判定口径、实现顺序 |
-| [docs/03-architecture.md](docs/03-architecture.md) | 模块划分、状态模型、渲染约束 |
-| [docs/04-development.md](docs/04-development.md) | 环境、pico-cli 工作流、真机调试 |
-| [docs/05-publishing.md](docs/05-publishing.md) | Vibe Lab 上架清单与注意事项 |
-| [docs/06-roadmap.md](docs/06-roadmap.md) | 里程碑与待决问题 |
-
-## 参与
-
-见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [AGENTS.md](AGENTS.md)（后者是给 AI 协作者看的工程约定）。提交前请保证 `./gradlew :app:testDebugUnitTest :app:lintDebug` 通过。
+- 问题与建议：[Issues](https://github.com/MRNIU/PixelLens/issues)
+- 想讨论检测口径或新检查项：[Discussions](https://github.com/MRNIU/PixelLens/discussions)
 
 ## 许可
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026 MRNIU
+
+---
+
+> 当前版本 0.1.0 是工程骨架：应用能安装、能打开，检查画面还在实现中。
