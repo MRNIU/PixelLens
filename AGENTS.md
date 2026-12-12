@@ -89,7 +89,9 @@ app/src/main/java/com/mrniu/pixellens/
 ### 通用交互
 
 - 进入检测项即全屏：只留画面本身，不叠任何 UI。
-- 右手柄 `A` / 左手柄 `X`：下一个画面；返回键 / `B`：退出当前检测项回首页。
+- 手柄：左右摇杆横推翻帧（一次推到底只翻一帧），`A` 下一帧，`X` 标记异常；
+  `B` / `Y` 退回上一级（检测中回目录，目录页退出应用）。
+- 手势：在面板上左右拖动翻帧，向左下一帧、向右上一帧；按钮点击不受影响。
 - 每项结束落到 **通过 / 异常（附备注）/ 跳过** 之一。
 - 画面切换不做淡入淡出——过渡会污染残影观察。
 - 除标注「手动」的项目外，画面自动停留由用户按键推进，不设定时切换。
@@ -275,9 +277,13 @@ StereoImage(
 ### 8.5 输入
 
 ```kotlin
-// 手柄：A → 下一帧，X → 标记异常（B/Y 被系统占用为返回，不能用）
+// 手柄：摇杆横推翻帧，A → 下一帧，X → 标记异常，B/Y → 退回上一级
 val action = controller.action
 if (action.right.aButtonPressed) emit(NavCommand.Next)
+if (action.right.bButtonPressed || action.left.yButtonPressed) emit(NavCommand.Back)
+
+// B/Y 直接读按键状态：PICO Stage 运行时会吞掉 KEYCODE_BACK，实测到不了 Activity。
+// 系统返回（手势/按键）仍由 LaunchActivity 注册 OnBackInvokedCallback 经 BackDispatch 转回场景。
 
 // 头显朝向：旋转 (0,0,-1) 的 Y 分量，-1 是正下方
 val forwardY = 2f * (rotation.w * rotation.x - rotation.y * rotation.z)

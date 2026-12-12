@@ -12,6 +12,7 @@ import com.mrniu.pixellens.core.NavCommand
 import com.mrniu.pixellens.core.SessionState
 import com.mrniu.pixellens.core.advance
 import com.mrniu.pixellens.core.mark
+import com.mrniu.pixellens.core.previous
 import com.mrniu.pixellens.core.quit
 import com.mrniu.pixellens.core.restart
 import com.mrniu.pixellens.core.skip
@@ -124,6 +125,7 @@ internal class AppState {
         lastInputMillis = now
         when (command) {
             NavCommand.Next -> if (page == Page.CHECK) session = session.advance(now)
+            NavCommand.Previous -> if (page == Page.CHECK) session = session.previous()
             NavCommand.Mark -> if (page == Page.CHECK) session = session.mark()
             NavCommand.Skip -> if (page == Page.CHECK) session = session.skip(now)
             NavCommand.Restart -> {

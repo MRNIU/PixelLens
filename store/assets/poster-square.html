@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .stage { padding: 78px 76px; }
+
+    .brandline {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .brandline .mark {
+      width: 78px;
+      height: 78px;
+      border-radius: 21px;
+    }
+
+    .brandline .mark i:nth-child(1) {
+      left: 19px;
+      top: 26px;
+      width: 33px;
+      height: 24px;
+    }
+
+    .brandline .mark i:nth-child(2) {
+      left: 35px;
+      top: 37px;
+      width: 25px;
+      height: 20px;
+    }
+
+    .brandline .eyebrow {
+      font-size: 17px;
+      letter-spacing: 0.22em;
+    }
+
+    .wordmark {
+      margin-top: 54px;
+      font-size: 104px;
+    }
+
+    .wordmark .zh {
+      font-size: 40px;
+    }
+
+    .lede {
+      margin-top: 30px;
+      font-size: 40px;
+      line-height: 1.28;
+    }
+
+    .sub {
+      margin-top: 18px;
+      font-size: 22px;
+    }
+
+    .strip {
+      position: absolute;
+      left: 76px;
+      right: 76px;
+      bottom: 88px;
+      height: 196px;
+      display: flex;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5);
+    }
+
+    .strip i {
+      flex: 1;
+      position: relative;
+    }
+
+    .strip .check {
+      background:
+        repeating-conic-gradient(#0b0d10 0 25%, #ffffff 0 50%) 0 0 / 42px 42px;
+    }
+
+    .footer {
+      left: 76px;
+      right: 76px;
+      bottom: 38px;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="grid" style="background-size: 48px 48px;"></div>
+    <div class="glow-blue" style="width:700px; height:700px; right:-220px; top:-200px;"></div>
+    <div class="glow-violet" style="width:600px; height:600px; left:-220px; bottom:-240px;"></div>
+
+    <div class="brandline">
+      <div class="mark"><i></i><i></i></div>
+      <div class="eyebrow">VR DISPLAY TEST</div>
+    </div>
+
+    <div class="wordmark">PixelLens <span class="zh">像素镜</span></div>
+
+    <div class="lede">把整块头显的显示素质，<br><span class="accent">一帧一帧</span>看清楚。</div>
+
+    <div class="sub">36 项检测 · 纯色 / 灰阶 / 均匀性 / 动态 / 双目</div>
+
+    <div class="strip">
+      <i style="background:#ffffff"></i>
+      <i style="background:#000000"></i>
+      <i style="background:#ff2d2d"></i>
+      <i style="background:#2dff6a"></i>
+      <i style="background:#2d6bff"></i>
+      <i class="check"></i>
+    </div>
+
+    <div class="footer">
+      <div class="brand"><div class="mark"><i></i><i></i></div>PixelLens</div>
+      <div>专为 PICO 头显设计</div>
+    </div>
+  </div>
+</body>
+</html>

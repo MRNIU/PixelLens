@@ -68,6 +68,34 @@ class SessionTest {
     }
 
     @Test
+    fun `上一帧只在本项内回退`() {
+        var session = SessionState.single("PH-04")
+        assertFalse(session.canGoPrevious)
+
+        session = session.advance().advance()
+        assertEquals(2, session.frameIndex)
+        assertTrue(session.canGoPrevious)
+
+        session = session.mark()
+        session = session.previous()
+        assertEquals(1, session.frameIndex)
+        assertEquals(setOf(2), session.markedFrames)
+
+        session = session.previous().previous()
+        assertEquals(0, session.frameIndex)
+        assertFalse(session.canGoPrevious)
+        assertTrue(session.results.isEmpty())
+    }
+
+    @Test
+    fun `结束后的上一帧不生效`() {
+        var session = SessionState.single("PH-01")
+        repeat(session.frameCount) { session = session.advance() }
+        assertTrue(session.finished)
+        assertEquals(session, session.previous())
+    }
+
+    @Test
     fun `当前检测项决定可用的帧`() {
         val session = SessionState.fullRun()
         assertEquals("PH-01", session.currentId)

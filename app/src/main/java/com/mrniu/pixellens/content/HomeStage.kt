@@ -8,6 +8,7 @@ import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -39,7 +42,9 @@ import com.mrniu.pixellens.content.pattern.FrameSource
 import com.mrniu.pixellens.content.pattern.FullFieldPlane
 import com.mrniu.pixellens.core.Argb
 import com.mrniu.pixellens.core.FrameSpec
+import com.mrniu.pixellens.core.NavCommand
 import com.mrniu.pixellens.core.PatternSpec
+import com.mrniu.pixellens.platform.BackDispatch
 import com.pico.spatial.core.ecs.AnchorComponent
 import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.Entity
@@ -57,6 +62,7 @@ import com.pico.spatial.ui.foundation.content.panelSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /** 控制条停留时间。检测画面必须干净，所以默认只出现几秒。 */
 private const val HUD_VISIBLE_MILLIS = 6000L
@@ -125,7 +131,10 @@ private fun StageContent() {
     val panelContent = attachmentPanelComponent(size = menuPanelSize) {
         when (app.page) {
             Page.HOME -> HomePage(app)
-            Page.CHECK -> if (app.hudVisible) CheckHud(app) else Box(Modifier.fillMaxSize())
+            // 控制条藏起来后，面板仍然接手势：左右拖动就能翻帧。
+            Page.CHECK -> Box(Modifier.fillMaxSize().frameSwipe(app)) {
+                if (app.hudVisible) CheckHud(app)
+            }
             Page.REPORT -> ReportPage(app)
         }
     }
@@ -166,8 +175,17 @@ private fun StageContent() {
         app.onHeadForward(2f * (rotation.w * rotation.x - rotation.y * rotation.z))
     }
 
-    // 无操作保护：静态画面停留过久会留下残影，到点就停止检测、退回目录，再闲就退出。
+    // 系统返回（手柄 B/Y）：检测中退回目录，报告页回目录，目录页再按才退出应用。
     val context = LocalContext.current
+    DisposableEffect(context) {
+        val activity = context.findActivity()
+        BackDispatch.install {
+            if (app.page == Page.HOME) activity?.finish() else app.apply(NavCommand.Back)
+        }
+        onDispose { BackDispatch.clear() }
+    }
+
+    // 无操作保护：静态画面停留过久会留下残影，到点就停止检测、退回目录，再闲就退出。
     LaunchedEffect(Unit) {
         while (true) {
             delay(500)
@@ -178,10 +196,9 @@ private fun StageContent() {
         }
     }
 
-    val hudEnabled = app.page != Page.CHECK || app.hudVisible
+    // 面板始终启用：检测页藏起控制条后，它仍然是手势表面。
     val overlayEnabled = app.page == Page.CHECK && needsOverlay(app.session.frame)
 
-    LaunchedEffect(hudEnabled) { panelRoot.value?.enabled = hudEnabled }
     LaunchedEffect(overlayEnabled) { overlayRoot.value?.enabled = overlayEnabled }
 
     // 页面或帧变化时把内容送到检测面。渲染在位图线程完成，主线程只做资源替换。
@@ -206,7 +223,6 @@ private fun StageContent() {
             addChild(
                 Entity().apply {
                     components.set(panelContent)
-                    enabled = app.page != Page.CHECK || app.hudVisible
                 },
             )
         }.also { content.addEntity(it) }
@@ -231,6 +247,47 @@ private fun StageContent() {
         }
     }
 }
+
+/**
+ * 手势翻帧。
+ *
+ * 在面板上左右拖动：向左是下一帧，向右是上一帧，和翻卡片的方向一致。
+ * 一次拖动只翻一帧——翻过头比多点一次更麻烦。按钮的点击不受影响：拖动要越过触摸阈值
+ * 才会被识别，单纯的捏合点击不会触发翻帧。
+ */
+@Composable
+private fun Modifier.frameSwipe(app: AppState): Modifier {
+    val distance = with(LocalDensity.current) { SWIPE_DISTANCE.toPx() }
+    return pointerInput(distance) {
+        var travelled = 0f
+        var fired = false
+        detectHorizontalDragGestures(
+            onDragStart = {
+                travelled = 0f
+                fired = false
+            },
+            onDragEnd = {
+                travelled = 0f
+                fired = false
+            },
+            onDragCancel = {
+                travelled = 0f
+                fired = false
+            },
+        ) { change, dragAmount ->
+            if (fired) return@detectHorizontalDragGestures
+            change.consume()
+            travelled += dragAmount
+            if (abs(travelled) >= distance) {
+                fired = true
+                app.apply(if (travelled < 0f) NavCommand.Next else NavCommand.Previous)
+            }
+        }
+    }
+}
+
+/** 识别成翻页所需的水平位移。太短会把按钮上的轻微滑动当成翻帧。 */
+private val SWIPE_DISTANCE = 140.dp
 
 /**
  * 覆盖层只在两种情况下启用：

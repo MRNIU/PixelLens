@@ -36,6 +36,9 @@ data class SessionState(
 
     val progressOrdinal: Int get() = if (ids.isEmpty()) 0 else checkIndex + 1
 
+    /** 本项还有没有上一帧。第一帧时「上一帧」按钮置灰。 */
+    val canGoPrevious: Boolean get() = !finished && frameIndex > 0
+
     fun resultFor(id: String): CheckResult? = results.lastOrNull { it.checkId == id }
 
     companion object {
@@ -64,6 +67,15 @@ fun SessionState.advance(nowMillis: Long = 0L): SessionState {
     val verdict = if (markedFrames.isEmpty()) Verdict.PASS else Verdict.FAIL
     return finishCurrent(verdict, nowMillis)
 }
+
+/**
+ * 回到本项上一帧。
+ *
+ * 只在本项内回退：第一帧时保持不动，不跨检测项。跨项回退意味着要撤销已经写下的结论，
+ * 而「重测上一项」在目录里点一次更直接，也不会让报告里出现自相矛盾的结果。
+ */
+fun SessionState.previous(): SessionState =
+    if (finished || frameIndex <= 0) this else copy(frameIndex = frameIndex - 1)
 
 /** 把当前画面记为异常，不前进。前进由 [advance] 负责，两者可以分开按。 */
 fun SessionState.mark(): SessionState =

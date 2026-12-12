@@ -9,14 +9,50 @@ import com.mrniu.pixellens.core.NavCommand
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlin.math.abs
+
+/**
+ * 摇杆翻帧。
+ *
+ * 推过 [threshold] 发一次命令，之后必须回到 [rearm] 以内才能再发——这样一次推到底只翻一帧，
+ * 不会因为摇杆在阈值附近抖动而连翻好几帧。两帧之间是整屏闪变，宁可多推一次，也不要翻过头。
+ */
+internal class ThumbstickStepper(
+    private val threshold: Float = 0.65f,
+    private val rearm: Float = 0.3f,
+) {
+    private var armed = true
+
+    /** @return 要发出的命令；没推够、还没回中或输入无效时返回 null。 */
+    fun onStick(x: Float): NavCommand? {
+        if (x.isNaN()) return null
+        if (abs(x) < rearm) armed = true
+        if (!armed) return null
+        return when {
+            x >= threshold -> {
+                armed = false
+                NavCommand.Next
+            }
+
+            x <= -threshold -> {
+                armed = false
+                NavCommand.Previous
+            }
+
+            else -> null
+        }
+    }
+}
 
 /**
  * 手柄快捷键。
  *
- * 只做「翻帧」和「标记」两件事，其余操作交给画面上的按钮——这样没有手柄的用户也能走完全流程，
- * 手柄只是快一点。回调在数据线程上，统一转成 [NavCommand] 再回到主线程消费。
+ * 左右摇杆横推翻帧，右手 `A` 下一帧，左手 `X` 标记异常，`B` / `Y` 退回上一级。
  *
- * `B` / `Y` 被系统当作返回键，这里不拦截；返回由页面自己的退出按钮和系统返回共同处理。
+ * Stage 运行时会吞掉 `KEYCODE_BACK`（实测到不了 Activity 的 `OnBackInvokedCallback`），
+ * 所以 `B` / `Y` 这里直接读按键状态，而不是等系统转成返回事件。
+ *
+ * 回调在数据线程上，统一转成 [NavCommand] 再回到主线程消费。
  */
 @Composable
 internal fun rememberControllerCommands(): SharedFlow<NavCommand> {
@@ -25,16 +61,30 @@ internal fun rememberControllerCommands(): SharedFlow<NavCommand> {
     DisposableEffect(Unit) {
         val provider = ControllerTrackingProvider()
         provider.start()
+        val leftStick = ThumbstickStepper()
+        val rightStick = ThumbstickStepper()
         var lastA = false
         var lastX = false
+        var lastB = false
+        var lastY = false
         val listener = ControllerTrackingProvider.ControllerActionListener { action ->
+            // 两只手柄都更新状态：只用一只时，另一只的「已回中」不会把状态卡死。
+            val stick = leftStick.onStick(action.left.thumbstickValue.x)
+                ?: rightStick.onStick(action.right.thumbstickValue.x)
+            stick?.let { commands.tryEmit(it) }
+
             val a = action.right.aButtonPressed
+            val b = action.right.bButtonPressed
             val x = action.left.xButtonPressed
-            // 只在按下的那一帧发事件，避免按住时连续翻帧。
+            val y = action.left.yButtonPressed
+            // 只在按下的那一帧发事件，避免按住时连续翻帧或连退好几级。
             if (a && !lastA) commands.tryEmit(NavCommand.Next)
             if (x && !lastX) commands.tryEmit(NavCommand.Mark)
+            if ((b && !lastB) || (y && !lastY)) commands.tryEmit(NavCommand.Back)
             lastA = a
+            lastB = b
             lastX = x
+            lastY = y
         }
         provider.addControllerActionListener(listener)
         onDispose {

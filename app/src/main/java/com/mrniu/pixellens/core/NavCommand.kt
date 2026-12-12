@@ -12,6 +12,9 @@ sealed interface NavCommand {
     /** 下一帧；最后一帧时结束当前检测项。 */
     data object Next : NavCommand
 
+    /** 上一帧；已经是本项第一帧时不动。 */
+    data object Previous : NavCommand
+
     /** 把当前帧记为异常，不前进。 */
     data object Mark : NavCommand
 

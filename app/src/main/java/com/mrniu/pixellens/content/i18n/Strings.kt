@@ -30,6 +30,7 @@ internal interface Strings {
 
     // ---------------------------------------------------------------- 检测控制条
     fun frameProgress(ordinal: Int, total: Int): String
+    val previousFrame: String
     val nextFrame: String
     val finishCheck: String
     val markIssue: String
@@ -70,13 +71,15 @@ private object Chinese : Strings {
         "静态画面长时间停留可能造成残影或烧屏。检测中 30 秒无操作会自动停止并回到目录。"
 
     override fun frameProgress(ordinal: Int, total: Int) = "第 $ordinal/$total 帧"
+    override val previousFrame = "上一帧"
     override val nextFrame = "下一帧"
     override val finishCheck = "完成本项"
     override val markIssue = "标记异常"
     override val skipCheck = "跳过本项"
     override val exitCheck = "退出"
     override fun markedFrames(count: Int) = "已标记 $count 帧"
-    override val controllerHint = "手柄：A 下一帧 · X 标记异常 · 触控板/扳机可直接点按钮"
+    override val controllerHint =
+        "手柄：摇杆左右翻帧 · A 下一帧 · X 标记 · B/Y 返回　手势：在面板上左右拖动翻帧"
 
     override val reportTitle = "检测报告"
     override fun deviceLine(device: String, recorded: Int) = "$device · $recorded 项已记录"
@@ -104,13 +107,15 @@ private object English : Strings {
             "After 30 seconds without input, PixelLens stops and returns to the menu."
 
     override fun frameProgress(ordinal: Int, total: Int) = "Frame $ordinal/$total"
+    override val previousFrame = "Previous"
     override val nextFrame = "Next frame"
     override val finishCheck = "Finish"
     override val markIssue = "Mark issue"
     override val skipCheck = "Skip"
     override val exitCheck = "Exit"
     override fun markedFrames(count: Int) = "$count marked"
-    override val controllerHint = "Controller: A next · X mark · trigger or touchpad taps buttons"
+    override val controllerHint =
+        "Controller: stick left/right frames · A next · X mark · B/Y back　Hands: drag left/right"
 
     override val reportTitle = "Test Report"
     override fun deviceLine(device: String, recorded: Int) = "$device · $recorded checks recorded"

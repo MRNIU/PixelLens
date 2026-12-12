@@ -67,3 +67,6 @@ google-services.json
 
 # pico-cli 生成的项目上下文入口（引用已被 ignore 的插件文档）
 CLAUDE.md
+
+# 商店素材渲染产物（可由 store/assets/render.sh 重新生成）
+store-assets/

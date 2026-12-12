@@ -55,6 +55,7 @@ internal fun CheckHud(app: AppState) {
             frameOrdinal = session.frameOrdinal,
             frameCount = session.frameCount,
             marked = session.markedFrames.size,
+            canGoPrevious = session.canGoPrevious,
         )
     }
 }
@@ -102,6 +103,7 @@ private fun ControlBar(
     frameOrdinal: Int,
     frameCount: Int,
     marked: Int,
+    canGoPrevious: Boolean,
 ) {
     val text = LocalStrings.current
     Column(
@@ -123,6 +125,11 @@ private fun ControlBar(
             }
         }
         ActionRow {
+            PillButton(
+                text = text.previousFrame,
+                onClick = { app.apply(NavCommand.Previous) },
+                enabled = canGoPrevious,
+            )
             PillButton(
                 text = if (frameOrdinal >= frameCount) text.finishCheck else text.nextFrame,
                 onClick = { app.apply(NavCommand.Next) },
