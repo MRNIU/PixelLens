@@ -42,20 +42,32 @@ PixelLens（像素镜）是运行在 PICO Space Pro 上的 VR 显示检测工具
 
 ```
 app/src/main/java/com/mrniu/pixellens/
-├── Main.kt              DefaultStage → PicoTheme → HomeStage
-├── platform/            进程入口与 Activity（原则上不动）
-├── content/             页面与画面
-│   ├── Checker.kt       检测项导航、手柄输入、结果记录
-│   ├── pattern/         纯色、灰阶、渐变、棋盘格等平面画面
-│   └── vr/              单眼、对齐、畸变、色差等 VR 专用画面（待建）
-└── core/                检测项定义、参数常量、结果模型（纯 Kotlin）
+├── Main.kt                      DefaultStage → PicoTheme → HomeStage
+├── platform/                    进程入口与 Activity（原则上不动）
+├── content/                     2D 页面、ECS 场景、输入
+│   ├── HomeStage.kt             根节点：建场景、挂面板、汇聚全部输入
+│   ├── AppState.kt              页面与运行状态，唯一的变换入口 apply(NavCommand)
+│   ├── HomePage.kt              目录页（分区 + 自适应网格）
+│   ├── CheckHud.kt              检测时的信息卡与控制条
+│   ├── ReportPage.kt            结果报告
+│   ├── ui/Controls.kt           PillButton / Palette / VerdictDot 等基础控件
+│   ├── input/                   手柄 → NavCommand
+│   └── pattern/
+│       ├── FullFieldPlane.kt    铺满视场的 ECS 平面（相机锚定）
+│       ├── FrameSource.kt       FrameSpec → 位图 + 采样方式
+│       ├── Painters.kt          PatternSpec 的 Canvas 绘制
+│       └── CustomPainters.kt    按 key 注册的专用画面
+└── core/                        纯 Kotlin：目录、帧描述、会话、结果
 ```
 
 | 包 | 职责 | 允许依赖 |
 | --- | --- | --- |
 | `platform/` | 进程入口、Activity，与 SDK 生命周期绑定 | Spatial SDK platform |
-| `content/` | Composable 页面与画面，只读状态、只发事件 | `core/`、Spatial UI |
-| `core/` | 检测项定义、步骤、结果模型、常量 | 纯 Kotlin，**不依赖 Android** |
+| `content/` | Composable 页面与画面，只读状态、只发事件 | `core/`、Spatial UI、Spatial ECS |
+| `core/` | 检测项定义、帧参数、会话状态、结果模型 | 纯 Kotlin，**不依赖 Android** |
+
+状态只有一条流向：**输入 → `NavCommand` → `AppState.apply()` → 页面/`SessionState` 重组 → 渲染器**。
+新增入口（新手势、语音、外接设备）只要产出 `NavCommand`，其余部分不用改。
 
 关键约束：`core/` 里不能出现 `android.*` 或 `androidx.compose.*`，这样参数与结果逻辑能被普通 JVM 测试覆盖。
 
@@ -64,9 +76,14 @@ app/src/main/java/com/mrniu/pixellens/
 
 ## 5. 检测项清单
 
-本节是检测范围的唯一真源。实现与这里冲突时以这里为准，调整口径先改本节。
+**唯一真源是代码里的 `core/CheckCatalog.kt`**：编号、标题、顺序、提示语、帧序列都在那里，
+界面和导航全部由它生成。本节是同一份清单的可读版本，用于讨论检测口径。
 
-实现进度：PH-01 已完成。
+两份必须同步：改编号或口径先改本节并说明理由，再改 `CheckCatalog`。实现与本节冲突时暂停，先对齐。
+
+实现进度（2026-12）：目录 36 项、可运行 35 项（R-01 报告页由页面自身处理），
+`FrameSource` 能渲染全部 `FrameSpec` 类型。四张 VR 专用画面（`vr.chromatic`、`vr.sweetSpot`、
+`vr.fusion`、`vr.ipd`）是首版几何示意，**可以整体重画**，不影响任何调用方。
 
 ### 通用交互
 
@@ -173,9 +190,143 @@ data class CheckResult(
 - `DefaultStage` 提供沉浸式空间，manifest 声明 `stage.id`、`stage.style = 3`（Full）。
 - 检测画面在 Stage 里直接铺满视场；不要用窗口容器的尺寸概念（1080×640 dp 那套是 planar 的）。
 - 画面颜色直接给 ARGB，不经过主题；需要精确灰阶时用 sRGB 数值换算。
-- 沉浸意味着没有窗口边框和标题栏——**退出只能靠手柄按键**，所以按键映射必须先于检测项实现。
+- 沉浸意味着没有窗口边框和标题栏——检测中随时低头或按返回都能离开，控制条自动收起。
 
-## 8. 上架 PICO Vibe Lab
+场景由三层叠起来，层与层的距离是硬约束：
+
+| 层 | 距离 | 内容 | 说明 |
+| --- | --- | --- | --- |
+| 检测面 | 1.2 m | 3.6 m 见方的 ECS 平面 | 铺满视场；纯色和静态图案都走这里 |
+| 覆盖层 | 1.1 m | 1600×900 dp 的 2D 面板 | 只给双目帧和动态帧 |
+| 控制面板 | 1.05 m | 1200×760 dp 的 2D 面板 | 目录、控制条、报告共用同一块 |
+
+## 8. SDK API 速查（均在本项目真机验证）
+
+这一节只记「怎么用」，不解释 SDK 原理。完整文档在
+`~/Library/PICO/sdk/6.3/agent-vault/spatial/`（`documentation/`、`api-reference/`、`sample-snippets/`）。
+
+### 8.1 全屏平面：相机锚定 + 材质挂在锚点自己身上
+
+```kotlin
+val anchor = AnchorEntity(AnchorTarget.createCameraTarget()).apply {
+    components.get<AnchorComponent>()?.apply {
+        trackingMode = AnchorComponent.TrackingMode.CONTINUOUS
+        positionOffset = Vector3(0f, 0f, -1.2f)   // 正前方 1.2 m
+        rotationOffset = Quat.identity()
+    }
+}
+// 关键：ModelComponent 必须设在锚点实体上。给子实体加模型，父锚点的偏移不会生效。
+anchor.components.set(ModelComponent(mesh, material))
+```
+
+`mesh` 用 `MeshResource.createPlane(3.6f, 3.6f, 0f)`，`material` 用
+`UnlitMaterial.create(BlendingMode.OPAQUE).setCullingMode(NONE).setApplyToneMapping(false)`。
+关掉 tone mapping 和剔除，颜色值才会原样输出、从背面看才不是空的。
+
+### 8.2 把位图贴上去
+
+```kotlin
+val texture = TextureResource.create(bitmap, TextureCreateOption(mipmapMode = NONE))
+material.setBaseColorTextureParameter(
+    MaterialTextureParameter(
+        texture,
+        MaterialTextureSampler(
+            magFilter = if (nearest) MagFilter.NEAREST else MagFilter.LINEAR,
+            minFilter = if (nearest) MinFilter.NEAREST else MinFilter.LINEAR,
+            wrapS = WrapMode.CLAMP_TO_EDGE,
+            wrapT = WrapMode.CLAMP_TO_EDGE,
+        ),
+    ),
+)
+```
+
+最近邻还是线性由图案决定：硬边（棋盘、网格、灰阶条带）用最近邻，否则 1 px 图案会被插值糊成灰；
+渐变和文字用线性。判定逻辑集中在 `FrameSource.isHardEdged()`。
+
+纯色**不要**走位图：`FullFieldPlane.setColor()` 直接改材质颜色，避免任何采样误差。
+
+### 8.3 2D 面板（SpatialUI）
+
+```kotlin
+val panel = attachmentPanelComponent(size = panelSize(1200.dp, 760.dp)) { HomePage(app) }
+val child = Entity().apply { components.set(panel); enabled = true }
+cameraAnchor(1.05f).addChild(child)
+```
+
+- 面板尺寸**直接用 dp**。用 `LocalPhysicalLengthConverter` 从米换算出来的 dp 和面板内部密度对不上，内容会比面板宽，右侧控件被裁掉。
+- 单边超过约 2048 px 的面板整块不渲染（空的黑）。3200×1800 dp 实测全黑。
+- 面板离眼睛 0.75 m 和 1.0 m 实测不渲染，1.05 m 以上正常。调整距离后必须真机复验。
+- 隐藏面板用 `Entity.enabled = false`，不要从场景里摘除再重建。
+
+### 8.4 双目画面
+
+```kotlin
+StereoImage(
+    bitmap = stereoBitmap.leftRight(leftArgb, rightArgb).asImageBitmap(),
+    textureLayout = TextureLayout.SideBySide,
+    modifier = Modifier.fillMaxSize(),
+)
+```
+
+左半张进左眼、右半张进右眼。位图要够大（本项目 1024×512）：2×1 的位图被放大后会被插值成渐变，
+左右眼的纯色会变成灰阶，检测结果不可信。
+
+### 8.5 输入
+
+```kotlin
+// 手柄：A → 下一帧，X → 标记异常（B/Y 被系统占用为返回，不能用）
+val action = controller.action
+if (action.right.aButtonPressed) emit(NavCommand.Next)
+
+// 头显朝向：旋转 (0,0,-1) 的 Y 分量，-1 是正下方
+val forwardY = 2f * (rotation.w * rotation.x - rotation.y * rotation.z)
+val lookingDown = forwardY < -0.34f   // 约 -20°
+
+// 2D 面板上的按钮：视线/手柄光标直接点
+Modifier.spatialHoverEffect().clickable(enabled) { app.apply(NavCommand.Next) }
+```
+
+`spatialHoverEffect()` 来自 `com.pico.spatial.ui.foundation.hover`，`clickable` 来自
+`androidx.compose.foundation`。两者叠在一起，鼠标、手柄射线、手势点选都能触发。
+
+### 8.6 逐帧动画
+
+```kotlin
+LaunchedEffect(period) {
+    val start = withFrameNanos { it }
+    while (true) withFrameNanos { now -> progress = ((now - start) % period) / period }
+}
+```
+
+用来做「稳定周期」的拖影和滚动文字。不要用补间动画：缓动曲线会让速度和位置不可复现。
+
+### 8.7 资源生命周期
+
+`FullFieldPlane` 拥有 mesh、material、texture，必须在 `DisposableEffect.onDispose` 里
+调 `destroy()`。替换纹理时先关旧的再换新的，否则长时间跑全部检测项会累积显存。
+
+## 9. 新增一项检测：照着做就行
+
+以「新增 PH-25 局部对比」为例，只碰两三个文件：
+
+1. **加目录条目** —— `core/CheckCatalog.kt` 里追加 `CheckSpec(id, title, group, purpose, frames)`。
+   导航、目录页、控制条、结果记录、编号连续性测试都会自动生效。
+2. **选帧类型** —— 先看能不能用现成的：
+   - 单色 → `FrameSpec.Solid("白", Argb.WHITE)`
+   - 现成图案 → `FrameSpec.Pattern("棋盘", PatternSpec.Checker(...))`，可选 `GraySteps`、`Gradient`、`Grid`、`Text`、`Star`、`Blocks`、`Border`、`MovingBlock`、`ScrollingText`
+   - 左右眼不同 → `FrameSpec.Stereo("遮罩", Argb.WHITE, Argb.BLACK)`
+   - 都不是 → 见第 3 步
+3. **要自定义画面时** —— 在 `content/pattern/CustomPainters.kt` 的 `render(key, sizePx)` 里加一个
+   `when` 分支，用 `Canvas` 画一张 `sizePx` 见方的位图，然后目录里用 `FrameSpec.Custom(label, key)` 引用。
+   没注册的 key 会画占位文字，不会崩溃，可以先占位后补画面。
+4. **需要新参数时** —— 在 `core/FrameSpec.kt` 的 `PatternSpec` 里加数据类，然后在
+   `Painters.kt` 补一个 `when` 分支。`isHardEdged()` 的 `when` 是穷尽的，漏了编译不过，不会静默出错。
+5. **补一条断言** —— `CheckCatalogTest` 会自动覆盖编号唯一与顺序；只有真正新增规则时才加测试。
+6. **真机确认** —— 装上去，用目录里对应条目进一次，截图或肉眼确认。`adb screencap` 抓不到 Spatial
+   画面，必须用 `pico-cli capture screenshot --spatial`。
+7. **回写文档** —— 第 5 节的表格加一行，并把实现进度行改成新的数字。
+
+## 10. 上架 PICO Vibe Lab
 
 - PICO 应用分 **PICO Store**（正式商店）与 **Vibe Lab**（开发者/实验内容渠道）。本项目走 Vibe Lab。
 - 提交前必须齐备：已签名 release APK、512×512 图标、≥3 张截图、中英文案、隐私说明（不联网不采集）、版本说明。
@@ -183,20 +334,20 @@ data class CheckResult(
 - 版本号：`versionCode` 每次提交必 +1；`versionName` 语义化，`0.x` 为 Vibe Lab 阶段，`1.0.0` 再考虑进 Store。
 - **待核对**（首次提交时补齐，不要凭印象写死）：Vibe Lab 对纯工具类应用的门槛、是否强制英文文案、Full 沉浸类应用的额外要求、审核周期与重提规则。
 
-## 9. 变更与提交
+## 11. 变更与提交
 
 - 分支：`feat/…`、`fix/…`、`docs/…`、`chore/…`。
 - Conventional Commits，中文正文；**每个 commit 必须带 `Signed-off-by`**（`git commit -s`）。
 - 一个提交只做一件事；文档与实现分开提交。
 - 改版本号或发布行为时同步更新 `CHANGELOG.md`。
 
-## 10. 报告结果的方式
+## 12. 报告结果的方式
 
 - 本机没有 JDK / Android SDK 时不要假装跑过构建；说明缺什么、哪一步没验证。
 - 给出实际命令与输出；失败就说失败。
 - 涉及渲染的改动要在真机确认。`screencap` 抓不到 Spatial 画面，别拿空截图当证据。
 
-## 11. 需要停下来问人的情况
+## 13. 需要停下来问人的情况
 
 - 新增第三方依赖或升级 SDK 版本。
 - 改包名、`namespace`、签名配置。

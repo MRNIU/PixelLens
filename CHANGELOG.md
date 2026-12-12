@@ -4,31 +4,40 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 检测框架成型：`core/CheckCatalog.kt` 作为检测范围的唯一真源，目录页、导航、提示条与结果记录全部由它生成
+- 帧描述 `FrameSpec`（纯色 / 图案 / 专用画面 / 双目）、会话状态 `SessionState`（纯函数）、结果模型 `CheckResult`
+- 全屏渲染链路：相机锚定的 ECS 平面 + `UnlitMaterial`，纯色直接改材质颜色，图案经 Canvas 光栅化后贴图
+- 2D 面板承载目录、控制条与报告；控制条检测时自动收起，低头唤出
+- 交互重设计为 VR 优先：手柄光标与 `A`/`X` 快捷键、手势点选、视线注视、头部朝向四种方式汇入同一条 `NavCommand`
+- 结果报告页：逐项结论、异常备注、设备型号与未检测项
+- 工程文档补充 SDK API 速查与「新增一项检测」流程
+- README 与仓库简介改为产品口吻
+
 ### 变更
 
 - **改用官方 `stage` 模板重新生成工程**：`DefaultStage` + `stage.style = 3`（Full 沉浸），画面可铺满整个视场，取代 planar 窗口容器
-- 检测项从 8 项扩到 30+ 项，分基础画面、色彩亮度、缺陷均匀性、动态、VR 特有五组，新增单眼、双眼对齐、色差、畸变、甜点区、纱窗效应、融合压力、瞳距适配等 VR 专有项
-- README 改为面向用户的产品说明，开发计划与技术细节移出
+- 检测项扩到 36 项（35 项可运行 + 结果报告），分基础画面、色彩亮度、缺陷均匀性、动态、VR 特有五组，新增单眼、双眼对齐、色差、畸变、甜点区、纱窗效应、融合压力、瞳距适配等 VR 专有项
+- 删除临时的 `Checker.kt`、`SolidColorPanel.kt`、`SolidColorFrame.kt` 及其测试，逻辑并入 `AppState`、`FullFieldPlane` 与 `FrameSource`
 - 删除 `docs/` 目录，工程知识并入 `AGENTS.md`，环境与发布流程并入 `CONTRIBUTING.md`
 - 源文件版权头统一为 `Copyright The PixelLens Contributors`，LICENSE 持有人同步
 - 提交规范要求 `Signed-off-by`，提交模板同步更新
 - 测试要求简化：只测纯函数，不为每个检测项写用例
 - 配置 `pico-cli setup` 与 `project configure`，生成物纳入 gitignore
 
-## [0.1.0] - 骨架
+### 验证
 
-### 新增
-
-- 由 PICO 官方 `planar` 模板初始化的工程骨架（Spatial SDK 6.3.4）
-- CI：单测 + lint + debug 打包；`v*` tag 触发 release 打包并附 GitHub Release
+- 2026-12-13：`testDebugUnitTest`、`lintDebug` 通过；PICO Space Pro 安装启动，目录页、检测控制条、纯色全屏画面经 `pico-cli capture screenshot --spatial` 确认
 
 ## [0.1.0] - 骨架
 
 ### 新增
 
-- 空窗口应用：`Main.kt` / `platform/` / `content/HomePage.kt`
+- 由 PICO 官方模板初始化的工程骨架（Spatial SDK 6.3.4），空窗口应用：`Main.kt` / `platform/` / `content/HomePage.kt`
 - 版本号与包名集中到 `gradle.properties`
 - 签名配置从 `keystore.properties` 读取
+- CI：单测 + lint + debug 打包；`v*` tag 触发 release 打包并附 GitHub Release
 
 ### 验证
 
