@@ -1,5 +1,4 @@
 <resources>
     <string name="app_name">PixelLens</string>
-    <string name="app_name_zh">像素镜</string>
-    <string name="hello">Hello, Spatial SDK!</string>
+    <string name="hello">Hello, Spatial SDK！</string>
 </resources>

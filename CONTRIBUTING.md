@@ -65,7 +65,7 @@ pico-cli app logcat --package com.mrniu.pixellens
 ### 验证的边界
 
 - `screencap` **抓不到 Spatial 画面**，只会得到几十字节的空图。Spatial 内容渲染在独立合成层，别把空截图当成渲染失败的证据。
-- 确认窗口容器是否起来，看日志：`adb logcat -d | grep handleContainerStateChanged | tail -3`，正常会看到 `name=PixelLensMain ... size(2160, 1280, 1280) spatialApp=true`（1080×640 dp 在 320 dpi 下是 2 倍像素）。
+- 确认 Stage 是否起来，看日志：`adb logcat -d | grep -iE "stage|handleContainerStateChanged" | tail -5`。planar 版会看到 `name=PixelLensMain ... spatialApp=true`；stage 版没有窗口容器尺寸，应以画面真正铺满视场为准。
 - 涉及画面的改动，最终必须在真机上用眼睛确认。
 - 报告结果时给出实际命令与输出；失败就写失败，没跑的检查就写没跑。
 

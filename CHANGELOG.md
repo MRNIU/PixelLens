@@ -6,10 +6,13 @@
 
 ### 变更
 
+- **改用官方 `stage` 模板重新生成工程**：`DefaultStage` + `stage.style = 3`（Full 沉浸），画面可铺满整个视场，取代 planar 窗口容器
+- 检测项从 8 项扩到 30+ 项，分基础画面、色彩亮度、缺陷均匀性、动态、VR 特有五组，新增单眼、双眼对齐、色差、畸变、甜点区、纱窗效应、融合压力、瞳距适配等 VR 专有项
 - README 改为面向用户的产品说明，开发计划与技术细节移出
 - 删除 `docs/` 目录，工程知识并入 `AGENTS.md`，环境与发布流程并入 `CONTRIBUTING.md`
-- 源文件补 `Copyright 2026 MRNIU` 头
+- 源文件版权头统一为 `Copyright The PixelLens Contributors`，LICENSE 持有人同步
 - 提交规范要求 `Signed-off-by`，提交模板同步更新
+- 测试要求简化：只测纯函数，不为每个检测项写用例
 - 配置 `pico-cli setup` 与 `project configure`，生成物纳入 gitignore
 
 ## [0.1.0] - 骨架

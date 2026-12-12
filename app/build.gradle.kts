@@ -12,7 +12,7 @@ val appId = project.findProperty("pixellens.applicationId") as String? ?: "com.m
 
 // 发布签名：本地放在仓库根目录的 keystore.properties（已在 .gitignore 中），CI 由 secrets 生成。
 // keystore.properties 内容示例：
-//   storeFile=../keystore/pixellens-release.jks
+//   storeFile=keystore/pixellens-release.jks
 //   storePassword=***
 //   keyAlias=pixellens
 //   keyPassword=***
