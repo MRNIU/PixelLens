@@ -27,6 +27,9 @@
 - 全新分层启动图标（深色底 + 镜环 + 像素网格 + 红色缺陷点），经 `pico-cli project icon create` 生成 3D/SDF 资源
 - 发布信息汇总 `store/RELEASE.md`，隐私政策 `store/PRIVACY.zh.md` / `PRIVACY.en.md`
 - 1.0.0 发布签名密钥（PKCS12 / RSA 4096），本地 `keystore.properties` 与 CI 用的 Base64 密钥就位
+- 新增检测项 PH-25「刷新率与抖动」：白条按每帧固定步长扫过，面板上给出实测帧率与抖动标准差，把「画面卡」和「面板拖影」区分开
+- 新增检测项 PH-26「局部调光分区」：5×3 白块阵列、单个白块与全白参考三帧，观察分区背光的溢光、光晕与黑区表现
+- 双目覆盖层改为按米指定尺寸的面板（`panelSize(3.6f, 3.6f, LengthUnit.Meters)`），覆盖范围由此前的约 46% 提升到约 74%，并改为把面板组件直接设在锚点实体上
 
 ### 变更
 
@@ -60,3 +63,7 @@
 
 - 2026-12-12：`assembleDebug` 通过（JDK 21.0.13.1 + AGP 8.13.2 + SDK 35），APK 33 MB
 - 2026-12-12：PICO Space Pro 安装并启动成功，窗口容器 `PixelLensMain` 创建于 2160×1280，无崩溃
+
+## 已知问题
+
+- 双目检测项（VR-01 / VR-03 / VR-04）的 `StereoImage` 面板铺不满视场：单块面板受平台尺寸上限约束，拼多块仍会在头显里露出边缘。SDK 6.3.4 没有按眼渲染的 ECS 材质或渲染层 API。跟踪：[issue #1](https://github.com/MRNIU/PixelLens/issues/1)。

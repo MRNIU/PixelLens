@@ -22,7 +22,7 @@ class CheckCatalogTest {
     @Test
     fun `覆盖全部检测编号`() {
         val ids = CheckCatalog.ids.toSet()
-        (1..24).forEach { assertTrue("PH-%02d".format(it) in ids, "缺少 PH-%02d".format(it)) }
+        (1..26).forEach { assertTrue("PH-%02d".format(it) in ids, "缺少 PH-%02d".format(it)) }
         (1..11).forEach { assertTrue("VR-%02d".format(it) in ids, "缺少 VR-%02d".format(it)) }
         assertTrue("R-01" in ids)
     }

@@ -42,6 +42,8 @@ object Painters {
             is PatternSpec.Border -> border(spec, sizePx)
             is PatternSpec.MovingBlock -> movingBlock(spec, sizePx, progress = 0f)
             is PatternSpec.ScrollingText -> scrollingText(spec, sizePx, progress = 0f)
+            is PatternSpec.LocalDimming -> localDimming(spec, sizePx)
+            is PatternSpec.RefreshProbe -> refreshProbe(spec, sizePx)
         }
     }
 
@@ -232,6 +234,37 @@ object Painters {
             canvas.drawRect(left.toFloat(), top, (left + block).toFloat(), top + block, paint)
             left += block + gap
         }
+        return bitmap
+    }
+
+    /**
+     * 白块阵列。
+     *
+     * 每格中心留出 60% 的白块，四周是纯黑：亮块之间的黑区就是观察分区背光溢光的地方。
+     */
+    private fun localDimming(spec: PatternSpec.LocalDimming, sizePx: Int): Bitmap {
+        val bitmap = empty(sizePx, spec.backgroundArgb)
+        val canvas = Canvas(bitmap)
+        val paint = fillPaint(spec.blockArgb)
+        val cellWidth = sizePx.toFloat() / (spec.columns * 2 + 1)
+        val cellHeight = sizePx.toFloat() / (spec.rows * 2 + 1)
+        for (row in 0 until spec.rows) {
+            for (column in 0 until spec.columns) {
+                val left = cellWidth * (column * 2 + 1)
+                val top = cellHeight * (row * 2 + 1)
+                canvas.drawRect(left, top, left + cellWidth, top + cellHeight, paint)
+            }
+        }
+        return bitmap
+    }
+
+    /** 动态探针的静态帧：只在没有逐帧重绘的路径上用到，画白条在左端。 */
+    private fun refreshProbe(spec: PatternSpec.RefreshProbe, sizePx: Int): Bitmap {
+        val bitmap = empty(sizePx, spec.backgroundArgb)
+        val canvas = Canvas(bitmap)
+        val paint = fillPaint(spec.barArgb)
+        val width = spec.barPx.coerceIn(1, sizePx).toFloat()
+        canvas.drawRect(0f, 0f, width, sizePx.toFloat(), paint)
         return bitmap
     }
 

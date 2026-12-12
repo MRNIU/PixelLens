@@ -150,6 +150,43 @@ sealed interface PatternSpec {
         val backgroundArgb: Int,
         val periodMillis: Int,
     ) : PatternSpec
+
+    /**
+     * 粗白块阵列：几行几列的白块压在黑底上。
+     *
+     * 分区背光（local dimming）的亮区会把光溢到相邻暗区，形成灰雾和光晕。
+     * 白块越大越亮，溢光越明显；黑底保留的黑色越深，对比度越好。
+     */
+    data class LocalDimming(
+        val columns: Int,
+        val rows: Int,
+        val blockArgb: Int,
+        val backgroundArgb: Int,
+    ) : PatternSpec {
+        init {
+            require(columns > 0) { "列数必须大于 0：$columns" }
+            require(rows > 0) { "行数必须大于 0：$rows" }
+        }
+    }
+
+    /**
+     * 刷新率与帧间隔抖动探针：白条按「每帧固定步长」移动，而不是按时间。
+     *
+     * 每帧固定步长意味着画面走位只取决于显示了多少帧：帧间隔均匀时白条匀速，
+     * 有一帧迟到或重复，白条就会顿一下或跳一下——这正好是用户能直接看到的现象。
+     * 面板上同时给出实测帧率与抖动。
+     */
+    data class RefreshProbe(
+        val backgroundArgb: Int,
+        val barArgb: Int,
+        val barPx: Int,
+        val stepPx: Int,
+    ) : PatternSpec {
+        init {
+            require(barPx > 0) { "白条宽度必须大于 0：$barPx" }
+            require(stepPx > 0) { "每帧步长必须大于 0：$stepPx" }
+        }
+    }
 }
 
 /** 检测画面里反复用到的颜色。集中在这里，避免各检测项各写一套灰阶。 */

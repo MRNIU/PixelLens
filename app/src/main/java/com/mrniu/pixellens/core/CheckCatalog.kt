@@ -133,6 +133,8 @@ object CheckCatalog {
                 pattern(
                     l("$cell px", "$cell px"),
                     PatternSpec.Checker(cell, Argb.WHITE, Argb.BLACK),
+                    // 1–2 px 的棋盘放大两倍就糊成灰了，这两档用 4096 纹理。
+                    resolution = if (cell <= 2) 4096 else 2048,
                 )
             },
         ),
@@ -422,6 +424,57 @@ object CheckCatalog {
                     ),
                 )
             },
+        ),
+
+        CheckSpec(
+            id = "PH-25",
+            title = l("刷新率与抖动", "Refresh Rate & Jitter"),
+            group = CheckGroup.MOTION,
+            purpose = l(
+                "白条是否匀速；停顿或跳跃说明帧间隔不稳。",
+                "Does the bar move evenly? Stalls or jumps mean uneven frame pacing.",
+            ),
+            frames = listOf(
+                pattern(
+                    l("白条匀速", "Steady sweep"),
+                    PatternSpec.RefreshProbe(
+                        backgroundArgb = Argb.BLACK,
+                        barArgb = Argb.WHITE,
+                        barPx = 64,
+                        stepPx = 12,
+                    ),
+                ),
+            ),
+        ),
+        CheckSpec(
+            id = "PH-26",
+            title = l("局部调光分区", "Local Dimming Zones"),
+            group = CheckGroup.UNIFORMITY,
+            purpose = l(
+                "亮块周围有没有灰雾或光晕；黑区是否够黑。",
+                "Any haze or halo around bright blocks, and are dark areas truly dark?",
+            ),
+            frames = listOf(
+                pattern(
+                    l("白块阵列", "Block grid"),
+                    PatternSpec.LocalDimming(
+                        columns = 5,
+                        rows = 3,
+                        blockArgb = Argb.WHITE,
+                        backgroundArgb = Argb.BLACK,
+                    ),
+                ),
+                pattern(
+                    l("单个白块", "Single block"),
+                    PatternSpec.LocalDimming(
+                        columns = 1,
+                        rows = 1,
+                        blockArgb = Argb.WHITE,
+                        backgroundArgb = Argb.BLACK,
+                    ),
+                ),
+                solid(l("全白参考", "Full white"), Argb.WHITE),
+            ),
         ),
 
         // ---------------------------------------------------------------- E. VR 特有

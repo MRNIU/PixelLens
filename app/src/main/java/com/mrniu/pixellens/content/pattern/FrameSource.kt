@@ -43,6 +43,8 @@ internal object FrameSource {
         is PatternSpec.Star,
         is PatternSpec.Blocks,
         is PatternSpec.Border,
+        is PatternSpec.LocalDimming,
+        is PatternSpec.RefreshProbe,
         -> true
 
         is PatternSpec.Gradient,

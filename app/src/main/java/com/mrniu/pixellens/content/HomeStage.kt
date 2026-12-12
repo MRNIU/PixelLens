@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -21,8 +22,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -59,10 +62,13 @@ import com.pico.spatial.ui.design.stereoImage.TextureLayout
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.content.attachmentPanelComponent
 import com.pico.spatial.ui.foundation.content.panelSize
+import com.pico.spatial.ui.platform.LengthUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.sqrt
+import java.util.Locale
 
 /** 控制条停留时间。检测画面必须干净，所以默认只出现几秒。 */
 private const val HUD_VISIBLE_MILLIS = 6000L
@@ -81,8 +87,7 @@ private const val PANEL_DISTANCE_METERS = 1.05f
 /**
  * 双目 / 动态覆盖层到眼睛的距离。
  *
- * 覆盖层用 1600×900 dp 的面板（面板尺寸超过约 2048 px 就不再渲染）。
- * 距离不能太近也不能太远：实测 0.75 m 和 1.0 m 时覆盖层不渲染，1.1 m 正常。
+ * 覆盖层放在 1.1 m：更近时面板会顶到近裁剪面，更远时同样尺寸覆盖的角度变小。
  */
 private const val OVERLAY_DISTANCE_METERS = 1.1f
 
@@ -90,9 +95,18 @@ private const val OVERLAY_DISTANCE_METERS = 1.1f
 private val MENU_WIDTH = 1200.dp
 private val MENU_HEIGHT = 720.dp
 
-/** 双目和动态帧的覆盖层。面板单边超过约 2048 px 会整块不渲染，所以不要随意调大。 */
-private val OVERLAY_WIDTH = 1600.dp
-private val OVERLAY_HEIGHT = 900.dp
+/**
+ * 双目覆盖层的实际尺寸，单位米，和 [FullFieldPlane] 的检测面一致。
+ *
+ * 面板尺寸必须按米给：按 dp 给时平台会在约 1600 dp 处封顶，只盖住视场中间一半左右。
+ * 按米给能覆盖到约 74% × 75%，再往上加尺寸不生效（平台还有一层封顶）。
+ * 仍然铺不满整个视场，原因和后续方案见 issue #1；单眼时边缘会看到检测面本身。
+ */
+private const val OVERLAY_EDGE_METERS = 3.6f
+
+/** 动态画面（方块扫过、文字滚动）的面板尺寸，单位 dp。 */
+private val DYNAMIC_WIDTH = 1600.dp
+private val DYNAMIC_HEIGHT = 900.dp
 
 /**
  * 检测场景的根节点。
@@ -125,7 +139,9 @@ private fun StageContent() {
     // 面板尺寸直接用 dp，而不是从米换算：换算出来的 dp 和面板自己的像素密度对不上，
     // 内容会比面板宽，右侧控件被裁掉。官方示例也是直接给 dp（1200×720、2048×1440）。
     val menuPanelSize = panelSize(MENU_WIDTH, MENU_HEIGHT)
-    val overlayPanelSize = panelSize(OVERLAY_WIDTH, OVERLAY_HEIGHT)
+    val dynamicPanelSize = panelSize(DYNAMIC_WIDTH, DYNAMIC_HEIGHT)
+    // 按米给尺寸：dp 尺寸会被平台封顶，铺不满视场。
+    val overlayMetricSize = panelSize(OVERLAY_EDGE_METERS, OVERLAY_EDGE_METERS, LengthUnit.Meters)
 
     // 面板和覆盖层都挂在相机锚定实体下，跟着头显走。
     val panelContent = attachmentPanelComponent(size = menuPanelSize) {
@@ -138,12 +154,15 @@ private fun StageContent() {
             Page.REPORT -> ReportPage(app)
         }
     }
-    val overlayContent = attachmentPanelComponent(size = overlayPanelSize) {
-        OverlayContent(app)
+    val stereoImage = remember { mutableStateOf<ImageBitmap?>(null) }
+    val stereoPanel = attachmentPanelComponent(size = overlayMetricSize) { StereoTile(stereoImage) }
+    val dynamicPanel = attachmentPanelComponent(size = dynamicPanelSize) {
+        DynamicOverlay(app)
     }
 
     val panelRoot = remember { Tracked<Entity>() }
-    val overlayRoot = remember { Tracked<Entity>() }
+    val stereoAnchor = remember { Tracked<AnchorEntity>() }
+    val dynamicAnchor = remember { Tracked<AnchorEntity>() }
     val planeReady = remember { mutableStateOf(false) }
 
     // 手柄命令回到主线程消费，和按钮走同一个入口。
@@ -196,10 +215,26 @@ private fun StageContent() {
         }
     }
 
-    // 面板始终启用：检测页藏起控制条后，它仍然是手势表面。
-    val overlayEnabled = app.page == Page.CHECK && needsOverlay(app.session.frame)
+    // 双目画面和动态画面互斥，同一时刻只启用其中一组覆盖层。
+    val frame = app.session.frame
+    val stereoOn = app.page == Page.CHECK && frame is FrameSpec.Stereo
+    val dynamicOn = app.page == Page.CHECK && isDynamic(frame)
 
-    LaunchedEffect(overlayEnabled) { overlayRoot.value?.enabled = overlayEnabled }
+    LaunchedEffect(stereoOn, dynamicOn) {
+        stereoAnchor.value?.enabled = stereoOn
+        dynamicAnchor.value?.enabled = dynamicOn
+    }
+
+    // 拼接的每块面板都读同一张双目位图，所以只在帧变化时生成一次。
+    LaunchedEffect(app.page, frame) {
+        stereoImage.value = if (app.page == Page.CHECK && frame is FrameSpec.Stereo) {
+            withContext(Dispatchers.Default) {
+                stereoBitmap(frame.leftArgb, frame.rightArgb).asImageBitmap()
+            }
+        } else {
+            null
+        }
+    }
 
     // 页面或帧变化时把内容送到检测面。渲染在位图线程完成，主线程只做资源替换。
     LaunchedEffect(app.page, app.session.checkIndex, app.session.frameIndex, planeReady.value) {
@@ -227,13 +262,15 @@ private fun StageContent() {
             )
         }.also { content.addEntity(it) }
 
-        overlayRoot.value = cameraAnchor(OVERLAY_DISTANCE_METERS).apply {
-            addChild(
-                Entity().apply {
-                    components.set(overlayContent)
-                    enabled = needsOverlay(app.session.frame) && app.page == Page.CHECK
-                },
-            )
+        // 覆盖层面板直接挂在锚定实体上，和 FullFieldPlane 一样：子节点拿不到锚定的运行时变换。
+        stereoAnchor.value = cameraAnchor(OVERLAY_DISTANCE_METERS).apply {
+            components.set(stereoPanel)
+            enabled = false
+        }.also { content.addEntity(it) }
+
+        dynamicAnchor.value = cameraAnchor(OVERLAY_DISTANCE_METERS).apply {
+            components.set(dynamicPanel)
+            enabled = false
         }.also { content.addEntity(it) }
     }
 
@@ -243,7 +280,8 @@ private fun StageContent() {
             app.plane?.destroy()
             app.plane = null
             panelRoot.value?.destroy()
-            overlayRoot.value?.destroy()
+            stereoAnchor.value?.destroy()
+            dynamicAnchor.value?.destroy()
         }
     }
 }
@@ -289,40 +327,44 @@ private fun Modifier.frameSwipe(app: AppState): Modifier {
 /** 识别成翻页所需的水平位移。太短会把按钮上的轻微滑动当成翻帧。 */
 private val SWIPE_DISTANCE = 140.dp
 
-/**
- * 覆盖层只在两种情况下启用：
- * - 双目帧：左右眼显示不同内容，ECS 单纹理做不到；
- * - 动态帧：按帧率重绘，放进纹理链会每帧重建资源。
- */
-private fun needsOverlay(frame: FrameSpec?): Boolean = when (frame) {
-    is FrameSpec.Stereo -> true
-    is FrameSpec.Pattern ->
-        frame.spec is PatternSpec.MovingBlock || frame.spec is PatternSpec.ScrollingText
+/** 刷新率探针：图案参数按 2048 「纹理像素」给出，这里换算成面板宽度比例。 */
+private const val REFRESH_PROBE_REFERENCE_PX = 2048f
 
-    else -> false
+/** 刷新率探针的统计窗口，约一秒半的帧数。 */
+private const val PROBE_WINDOW_FRAMES = 90
+
+/**
+ * 需要逐帧重绘的图案：方块扫过、文字滚动、刷新率探针。
+ * 它们用 Compose 面板按帧重绘，而不是每次换一张纹理。
+ */
+private fun isDynamic(frame: FrameSpec?): Boolean =
+    frame is FrameSpec.Pattern &&
+        (
+            frame.spec is PatternSpec.MovingBlock ||
+                frame.spec is PatternSpec.ScrollingText ||
+                frame.spec is PatternSpec.RefreshProbe
+            )
+
+/** 双目画面的一块拼接面板：整张位图左右并排铺满，左右眼各取一半。 */
+@Composable
+private fun StereoTile(image: State<ImageBitmap?>) {
+    val bitmap = image.value ?: return
+    StereoImage(
+        bitmap = bitmap,
+        textureLayout = TextureLayout.SideBySide,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
+/** 动态画面：逐帧重绘，不经过纹理链，避免每帧重建纹理资源。 */
 @Composable
-private fun OverlayContent(app: AppState) {
+private fun DynamicOverlay(app: AppState) {
     if (app.page != Page.CHECK) return
-    when (val frame = app.session.frame) {
-        is FrameSpec.Stereo -> {
-            val image: ImageBitmap = remember(frame.leftArgb, frame.rightArgb) {
-                stereoBitmap(frame.leftArgb, frame.rightArgb).asImageBitmap()
-            }
-            StereoImage(
-                bitmap = image,
-                textureLayout = TextureLayout.SideBySide,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        is FrameSpec.Pattern -> when (val spec = frame.spec) {
-            is PatternSpec.MovingBlock -> MovingBlockView(spec, Modifier.fillMaxSize())
-            is PatternSpec.ScrollingText -> ScrollingTextView(spec, Modifier.fillMaxSize())
-            else -> Unit
-        }
-
+    val frame = app.session.frame as? FrameSpec.Pattern ?: return
+    when (val spec = frame.spec) {
+        is PatternSpec.MovingBlock -> MovingBlockView(spec, Modifier.fillMaxSize())
+        is PatternSpec.ScrollingText -> ScrollingTextView(spec, Modifier.fillMaxSize())
+        is PatternSpec.RefreshProbe -> RefreshProbeView(spec, Modifier.fillMaxSize())
         else -> Unit
     }
 }
@@ -368,6 +410,61 @@ private fun MovingBlockView(spec: PatternSpec.MovingBlock, modifier: Modifier) {
             color = Color(spec.blockArgb),
             topLeft = Offset(x, 0f),
             size = Size(blockWidth, size.height),
+        )
+    }
+}
+
+/**
+ * 刷新率与帧间隔抖动。
+ *
+ * 白条每帧前进固定距离，而不是按时间插值：帧间隔一旦不均，白条就会顿一下。
+ * 同时统计最近若干帧的实际帧间隔，给出帧率和抖动，用来区分「画面卡」和「面板拖影」。
+ */
+@Composable
+private fun RefreshProbeView(spec: PatternSpec.RefreshProbe, modifier: Modifier) {
+    // 已经显示了多少帧。按帧计步，所以它的「速度」就是刷新率本身。
+    var frames by remember { mutableStateOf(0) }
+    var hertz by remember { mutableFloatStateOf(0f) }
+    var jitterMillis by remember { mutableFloatStateOf(0f) }
+    val intervals = remember { ArrayDeque<Long>() }
+
+    LaunchedEffect(Unit) {
+        var last = withFrameNanos { it }
+        while (true) {
+            withFrameNanos { now ->
+                val delta = now - last
+                last = now
+                frames++
+                if (delta > 0) {
+                    intervals.addLast(delta)
+                    while (intervals.size > PROBE_WINDOW_FRAMES) intervals.removeFirst()
+                    val mean = intervals.average()
+                    val variance = intervals.sumOf { (it - mean) * (it - mean) } / intervals.size
+                    hertz = (1_000_000_000.0 / mean).toFloat()
+                    jitterMillis = (sqrt(variance) / 1_000_000.0).toFloat()
+                }
+            }
+        }
+    }
+
+    val barFraction = spec.barPx / REFRESH_PROBE_REFERENCE_PX
+    val stepFraction = spec.stepPx / REFRESH_PROBE_REFERENCE_PX
+    Box(modifier = modifier.background(Color(spec.backgroundArgb))) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val barWidth = size.width * barFraction
+            val period = size.width + barWidth
+            val offset = (frames * stepFraction * size.width) % period
+            drawRect(
+                color = Color(spec.barArgb),
+                topLeft = Offset(offset - barWidth, 0f),
+                size = Size(barWidth, size.height),
+            )
+        }
+        Text(
+            text = "%.1f Hz  ±%.2f ms".format(Locale.US, hertz, jitterMillis),
+            color = Color(0xFF808080),
+            fontSize = 28.sp,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp),
         )
     }
 }
