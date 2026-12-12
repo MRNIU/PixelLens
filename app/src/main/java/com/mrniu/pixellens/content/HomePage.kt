@@ -59,13 +59,18 @@ private val FADE_HEIGHT = 40.dp
 @Composable
 internal fun HomePage(app: AppState) {
     val text = LocalStrings.current
-    Column(modifier = Modifier.fillMaxSize().padding(36.dp)) {
+    // 底部多留一截：面板边缘会吃掉最后几像素，贴边的内容看着像被裁掉。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 36.dp, top = 32.dp, end = 36.dp, bottom = 56.dp),
+    ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column {
                 Text(text = text.homeTitle, color = Palette.text, fontSize = 42.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = text.homeSubtitle(CheckCatalog.runnable.size),
+                    text = text.homeSubtitle,
                     color = Palette.secondary,
                     fontSize = 18.sp,
                 )

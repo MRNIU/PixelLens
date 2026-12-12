@@ -2,7 +2,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased]
+## [1.0.0] - 2026-12-13
 
 ### 新增
 
@@ -16,16 +16,22 @@
 - 中英双语界面，跟随系统语言；检测项、帧名与页面文案都成对提供
 - 静态画面安全保护：目录页常驻烧屏警告，30 秒无操作自动停止检测或退出应用
 - 目录页列表底部渐隐，修复末尾文字与卡片贴边被裁切的观感
+- 面板高度改为 1200×720 dp，目录页与报告页底部留白加到 56 dp，修掉按钮与警告文字下沿被面板边缘吃掉的问题
+- 文案里的检测项数量统一模糊为「数十项」，新增检测时不必再同步商店物料
+- `B`/`Y` 改为直接读取手柄状态（Stage 会吞掉 `KEYCODE_BACK`），系统返回仍保留 `OnBackInvokedCallback` 兜底
 - README 与仓库简介改为产品口吻
 - 上一帧：`SessionState.previous()` 与「上一帧」按钮，首帧自动置灰；只在本项内回退
-- 手柄扩展：左右摇杆横推翻帧（带回中重装，一次推到底只翻一帧）；`B`/`Y` 经 `OnBackInvokedCallback` 退回上一级
+- 手柄扩展：左右摇杆横推翻帧（带回中重装，一次推到底只翻一帧）；`B`/`Y` 退回上一级
 - 手势翻帧：在面板上左右拖动切换上一帧 / 下一帧
 - 商店素材：`store/` 存放中英文文案与 HTML 排版源，`store-assets/` 输出图标、海报与详情图
+- 全新分层启动图标（深色底 + 镜环 + 像素网格 + 红色缺陷点），经 `pico-cli project icon create` 生成 3D/SDF 资源
+- 发布信息汇总 `store/RELEASE.md`，隐私政策 `store/PRIVACY.zh.md` / `PRIVACY.en.md`
+- 1.0.0 发布签名密钥（PKCS12 / RSA 4096），本地 `keystore.properties` 与 CI 用的 Base64 密钥就位
 
 ### 变更
 
 - **改用官方 `stage` 模板重新生成工程**：`DefaultStage` + `stage.style = 3`（Full 沉浸），画面可铺满整个视场，取代 planar 窗口容器
-- 检测项扩到 36 项（35 项可运行 + 结果报告），分基础画面、色彩亮度、缺陷均匀性、动态、VR 特有五组，新增单眼、双眼对齐、色差、畸变、甜点区、纱窗效应、融合压力、瞳距适配等 VR 专有项
+- 检测项扩到数十项（含可运行画面与结果报告），分基础画面、色彩亮度、缺陷均匀性、动态、VR 特有五组，新增单眼、双眼对齐、色差、畸变、甜点区、纱窗效应、融合压力、瞳距适配等 VR 专有项
 - 删除临时的 `Checker.kt`、`SolidColorPanel.kt`、`SolidColorFrame.kt` 及其测试，逻辑并入 `AppState`、`FullFieldPlane` 与 `FrameSource`
 - 删除 `docs/` 目录，工程知识并入 `AGENTS.md`，环境与发布流程并入 `CONTRIBUTING.md`
 - 源文件版权头统一为 `Copyright The PixelLens Contributors`，LICENSE 持有人同步
@@ -38,6 +44,8 @@
 
 - 2026-12-13：`testDebugUnitTest`、`lintDebug` 通过；PICO Space Pro 安装启动，目录页、检测控制条、纯色全屏画面经 `pico-cli capture screenshot --spatial` 确认
 - 2026-12-13：中英文案、30 秒无操作回目录、目录页底部渐隐在真机复验
+- 2026-12-13：手柄 `B`/`Y`、摇杆翻帧、`A`/`X` 真机人工确认
+- 2026-12-13：release 包 `apksigner verify` 通过，版本 `1.0.0 (1)`，minSdk 35
 
 ## [0.1.0] - 骨架
 

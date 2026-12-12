@@ -104,11 +104,16 @@ git config commit.template .gitmessage
 
 ## 签名与发布
 
-发布包必须用固定密钥签名，密钥不能进仓库。
+发布包必须用固定密钥签名，密钥不能进仓库。1.0.0 的密钥已经生成并验证过
+（PKCS12 / RSA 4096 / 有效期 10000 天，别名 `pixellens`），放在 `keystore/` 目录，
+该目录与仓库根目录的 `keystore.properties` 都已被 gitignore。
+
+**密钥丢了就再也发不了更新**：请把 `keystore/` 复制到至少两个离线位置。重新生成只适用于
+还没发布过的包名，命令：
 
 ```bash
 keytool -genkeypair -v -keystore keystore/pixellens-release.jks \
-  -alias pixellens -keyalg RSA -keysize 2048 -validity 10000
+  -storetype PKCS12 -alias pixellens -keyalg RSA -keysize 4096 -validity 10000
 ```
 
 仓库根目录创建 `keystore.properties`（已 gitignore）：
@@ -134,6 +139,8 @@ CI 发布（`.github/workflows/release.yml`）在 `v*` tag 时从 secrets 还原
 | `KEYSTORE_PASSWORD` | keystore 口令 |
 | `KEY_ALIAS` | `pixellens` |
 | `KEY_PASSWORD` | key 口令 |
+
+提交审核要填的字段、素材与检查清单见 [store/RELEASE.md](store/RELEASE.md)。
 
 ## 报告问题
 

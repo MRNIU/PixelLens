@@ -21,7 +21,7 @@ internal interface Strings {
 
     // ---------------------------------------------------------------- 目录页
     val homeTitle: String
-    fun homeSubtitle(checkCount: Int): String
+    val homeSubtitle: String
     val startAll: String
     val report: String
     fun frameCount(frames: Int): String
@@ -60,8 +60,7 @@ internal interface Strings {
 private object Chinese : Strings {
     override val language = "zh"
     override val homeTitle = "PixelLens 像素镜"
-    override fun homeSubtitle(checkCount: Int) =
-        "$checkCount 项检测 · 视线或手柄光标点选 · 低头可随时唤出控制条"
+    override val homeSubtitle = "数十项检测 · 视线或手柄光标点选 · 低头可随时唤出控制条"
 
     override val startAll = "全部检测"
     override val report = "结果报告"
@@ -95,8 +94,8 @@ private object Chinese : Strings {
 private object English : Strings {
     override val language = "en"
     override val homeTitle = "PixelLens"
-    override fun homeSubtitle(checkCount: Int) =
-        "$checkCount checks · point with gaze or controller · look down to show the toolbar"
+    override val homeSubtitle =
+        "Dozens of checks · point with gaze or controller · look down to show the toolbar"
 
     override val startAll = "Run all"
     override val report = "Report"

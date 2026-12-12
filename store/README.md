@@ -9,6 +9,8 @@
 | --- | --- |
 | `listing.zh.md` | 中文商店文案：名称、一句话介绍、版本介绍、完整简介 |
 | `listing.en.md` | 英文商店文案（PICO 海外商店） |
+| `RELEASE.md` | 发布信息汇总：包与版本、签名、设备兼容、后台字段、检查清单 |
+| `PRIVACY.zh.md` / `PRIVACY.en.md` | 隐私政策，后台必填项 |
 | `assets/*.html` | 海报和详情页的排版源文件，固定像素尺寸 |
 | `assets/style.css` | 素材共用样式与品牌色 |
 | `assets/render.sh` | 用无头 Chrome 重新渲染全部图片 |
@@ -23,6 +25,9 @@
 
 输出到 `store-assets/`：图标 PNG、海报 JPG、详情页 JPG。
 
+真机截图单独放在 `store-assets/screenshots/`，抓图与裁剪方法见 `RELEASE.md` 第六节。
+它不参与上面的渲染脚本，需要时重新从设备抓。
+
 ## 规格对照
 
 | 素材 | 文件 | 尺寸 | 格式 | 限制 |
@@ -35,8 +40,7 @@
 图标直接复制 `app/src/main/res/mipmap-xxxhdpi/ic_spatial_launcher.png`，
 所以换图标后必须重新执行一次渲染脚本，保证商店图标和 APK 内的一致。
 
-## 海报里的数字
+## 关于检测项数量
 
-页面上的「36 项检测」以 `CheckCatalog` 为准：36 项定义里包含汇总页（R-01），
-其中 35 项有可运行的画面。改检测清单时，记得同步 `listing.*.md` 和
-`assets/poster-wide.html` 的统计数字。
+文案和海报里统一写「数十项」，不写具体数字，避免每次加检测都要改一圈物料。
+真源是 `core/CheckCatalog.kt`；需要精确数字时看那里的列表长度即可。

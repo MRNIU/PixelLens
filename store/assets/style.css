@@ -58,38 +58,12 @@ body {
 
 /* 品牌标记：两块错位的检测面板，和启动图标一致。 */
 .mark {
-  position: relative;
   width: 96px;
   height: 96px;
-  border-radius: 26px;
-  background: linear-gradient(145deg, #dceafd, #f4f9ff);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  border-radius: 24px;
   flex: none;
-}
-
-.mark i {
-  position: absolute;
-  display: block;
-  border-radius: 8px;
-}
-
-.mark i:nth-child(1) {
-  left: 24px;
-  top: 32px;
-  width: 40px;
-  height: 30px;
-  background: linear-gradient(140deg, #2f6bff, #1f4de0);
-  transform: skewY(-8deg);
-}
-
-.mark i:nth-child(2) {
-  left: 44px;
-  top: 46px;
-  width: 30px;
-  height: 24px;
-  background: linear-gradient(140deg, #b98bff, #8b5cf6);
-  transform: skewY(-8deg);
-  opacity: 0.95;
+  object-fit: cover;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 
 .eyebrow {

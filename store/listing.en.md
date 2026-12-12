@@ -6,15 +6,15 @@
 
 PixelLens
 
-## One-line intro (≤ 180 characters)
+## One-line intro (≤ 60 characters)
 
-A VR display test toolkit for PICO: 36 checks across solid colors, gray levels, uniformity, motion and stereo, so every frame of your headset is seen clearly.
+Dozens of display checks for your PICO headset.
 
 ## Version notes (≤ 8000 characters)
 
-0.1.0 · First public release
+1.0.0 · First public release
 
-- 36 display checks covering basic patterns, color and brightness, defects and uniformity, motion, and VR-specific behavior.
+- Dozens of display checks covering basic patterns, color and brightness, defects and uniformity, motion, and VR-specific behavior.
 - A report that records pass, issue or skipped per check, down to the individual frame.
 - Four ways to operate: controller, hand drag, look down for the toolbar, or the on-panel buttons.
 - Controller: thumbstick left/right to change frames, A for next, X to mark an issue, B/Y to go back.
@@ -26,7 +26,7 @@ A VR display test toolkit for PICO: 36 checks across solid colors, gray levels, 
 
 PixelLens is a display test bench that lives inside your headset.
 
-Spec sheets don't tell you about dead pixels, color casts, uneven brightness, motion blur or differences between the two eyes. Those only show up when the whole panel is lit and every frame is inspected in order. PixelLens turns that into a guided run: 36 checks in six groups, each made of a few static or moving frames. Advance one frame at a time, mark anything suspicious, and get a report at the end.
+Spec sheets don't tell you about dead pixels, color casts, uneven brightness, motion blur or differences between the two eyes. Those only show up when the whole panel is lit and every frame is inspected in order. PixelLens turns that into a guided run: dozens of checks in six groups, each made of a few static or moving frames. Advance one frame at a time, mark anything suspicious, and get a report at the end.
 
 What it covers
 

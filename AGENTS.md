@@ -82,7 +82,7 @@ app/src/main/java/com/mrniu/pixellens/
 
 两份必须同步：改编号或口径先改本节并说明理由，再改 `CheckCatalog`。实现与本节冲突时暂停，先对齐。
 
-实现进度（2026-12）：目录 36 项、可运行 35 项（R-01 报告页由页面自身处理），
+实现进度（2026-12）：目录与可运行项均为数十项（R-01 报告页由页面自身处理），
 `FrameSource` 能渲染全部 `FrameSpec` 类型。四张 VR 专用画面（`vr.chromatic`、`vr.sweetSpot`、
 `vr.fusion`、`vr.ipd`）是首版几何示意，**可以整体重画**，不影响任何调用方。
 
@@ -201,7 +201,7 @@ data class CheckResult(
 | --- | --- | --- | --- |
 | 检测面 | 1.2 m | 3.6 m 见方的 ECS 平面 | 铺满视场；纯色和静态图案都走这里 |
 | 覆盖层 | 1.1 m | 1600×900 dp 的 2D 面板 | 只给双目帧和动态帧 |
-| 控制面板 | 1.05 m | 1200×760 dp 的 2D 面板 | 目录、控制条、报告共用同一块 |
+| 控制面板 | 1.05 m | 1200×720 dp 的 2D 面板 | 目录、控制条、报告共用同一块 |
 
 ## 8. SDK API 速查（均在本项目真机验证）
 
@@ -251,7 +251,7 @@ material.setBaseColorTextureParameter(
 ### 8.3 2D 面板（SpatialUI）
 
 ```kotlin
-val panel = attachmentPanelComponent(size = panelSize(1200.dp, 760.dp)) { HomePage(app) }
+val panel = attachmentPanelComponent(size = panelSize(1200.dp, 720.dp)) { HomePage(app) }
 val child = Entity().apply { components.set(panel); enabled = true }
 cameraAnchor(1.05f).addChild(child)
 ```
@@ -366,7 +366,8 @@ LaunchedEffect(period) {
 - 分支：`feat/…`、`fix/…`、`docs/…`、`chore/…`。
 - Conventional Commits，中文正文；**每个 commit 必须带 `Signed-off-by`**（`git commit -s`）。
 - 一个提交只做一件事；文档与实现分开提交。
-- 改版本号或发布行为时同步更新 `CHANGELOG.md`。
+- 改版本号或发布行为时同步更新 `CHANGELOG.md`；商店文案与发布字段见 `store/RELEASE.md`。
+- 文案里不要写具体检测项数量，统一用「数十项」，数量以 `core/CheckCatalog.kt` 为准。
 
 ## 12. 报告结果的方式
 

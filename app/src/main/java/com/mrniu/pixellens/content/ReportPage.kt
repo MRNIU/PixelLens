@@ -47,7 +47,12 @@ internal fun ReportPage(app: AppState) {
     val failed = results.count { it.verdict == Verdict.FAIL }
     val skipped = results.count { it.verdict == Verdict.SKIPPED }
 
-    Column(modifier = Modifier.fillMaxSize().padding(36.dp)) {
+    // 底部多留一截：底边按钮不贴面板边缘，避免被吃掉底部几像素。
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(start = 36.dp, top = 32.dp, end = 36.dp, bottom = 56.dp),
+    ) {
         Text(text = text.reportTitle, color = Palette.text, fontSize = 42.sp)
         Spacer(Modifier.height(6.dp))
         Text(

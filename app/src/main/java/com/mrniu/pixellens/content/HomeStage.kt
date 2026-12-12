@@ -88,7 +88,7 @@ private const val OVERLAY_DISTANCE_METERS = 1.1f
 
 /** 目录、控制条、报告共用的面板尺寸。 */
 private val MENU_WIDTH = 1200.dp
-private val MENU_HEIGHT = 760.dp
+private val MENU_HEIGHT = 720.dp
 
 /** 双目和动态帧的覆盖层。面板单边超过约 2048 px 会整块不渲染，所以不要随意调大。 */
 private val OVERLAY_WIDTH = 1600.dp
