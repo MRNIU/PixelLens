@@ -1,0 +1,8 @@
+
+# <type>(<scope>): <subject>  50 字以内
+#
+# type: feat | fix | docs | test | refactor | chore | ci
+# scope: panel | input | core | platform | build | docs
+#
+# 正文说明「为什么」，不是「做了什么」。
+# 破坏性变更请加 BREAKING CHANGE: 段。
