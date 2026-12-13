@@ -9,9 +9,7 @@ app can and cannot access.
 
 Nothing.
 
-The app does not collect, store or transmit any personal information, and does not request network
-access. The APK declares no `uses-permission` entries at all, so the app is unable to make a
-network request even at the operating-system level.
+The app does not collect, store or transmit any personal information.
 
 ## What the app reads on the device
 
@@ -28,15 +26,21 @@ Nothing.
 - No files, no SharedPreferences or DataStore, no database.
 - `android:allowBackup="false"` keeps system backup from carrying anything off, which is moot
   because there is nothing to carry.
-- Test results exist only in memory and are cleared when the app exits.
+- Test results exist only in app memory and are cleared when the app exits. To keep the visible
+  part of the report, you can take a screenshot using the headset's system controls.
 
 ## Permissions
 
-None. The app declares no camera, microphone, storage, location, contacts or network permission.
+The only permission the APK declares and requests is the app-specific AndroidX permission
+`com.mrniu.pixellens.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. It protects dynamically
+registered broadcast receivers. Its `signature` protection level means only apps with a matching
+signature can receive the permission. PixelLens does not request network access
+(`android.permission.INTERNET`) or sensitive permissions for the camera, microphone, storage,
+location or contacts.
 
 ## Third-party services
 
-No SDKs, no analytics, no ads, no crash reporting. The app connects to no server.
+The app uses no analytics, advertising or crash reporting services and connects to no server.
 
 ## Children
 

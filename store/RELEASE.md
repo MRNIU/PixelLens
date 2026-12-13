@@ -16,7 +16,7 @@ PICO 开发者后台（发布管理 → 创建应用 / 提交审核）要填的�
 | minSdkVersion | 35 |
 | targetSdkVersion | 35 |
 | 应用类型 | **Native**（不是 Unity / WebXR / 模拟器包） |
-| 权限 | 无 |
+| 权限 | 仅 AndroidX 应用私有广播接收器权限（`signature`），无网络或敏感用户权限 |
 
 版本号集中在 `gradle.properties`（`pixellens.versionCode` / `pixellens.versionName`），
 改完重新打包。首次发布版本号不填也不拦，但**后续每个版本的 versionCode 必须大于上一个**，
@@ -90,7 +90,8 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 
 ## 五、隐私政策
 
-应用不申请任何权限、不联网、不写盘，所以政策本身很短。两份文件已经写好：
+合并后的 APK 清单仅声明并使用 `com.mrniu.pixellens.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，
+用于保护动态注册的广播接收器。应用不申请 `android.permission.INTERNET` 或敏感用户权限。商店隐私政策有中英两版。
 
 - 中文：`store/PRIVACY.zh.md`
 - 英文：`store/PRIVACY.en.md`
@@ -115,7 +116,7 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 | `screenshot-01-menu.png` | 目录页，数十项检测分组 |
 | `screenshot-02-gradient.png` | 渐变检测画面（全屏铺满） |
 | `screenshot-03-binocular.png` | 双眼对齐，含检测信息卡与控制条 |
-| `screenshot-04-report.png` | 结果报告页（通过 / 异常 / 跳过、未检测清单） |
+| `screenshot-04-report.png` | 现有素材显示设备型号、通过 0 项、异常 0 项、跳过 1 项，以及 VR-02 的记录和未检测清单。报告页改版后需按待发布版本重新截取。 |
 
 抓图时用 5120×2880 的 spatial 截屏，再按内容边界裁成 2560×1440，避免面板外的大片黑边：
 
