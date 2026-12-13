@@ -34,7 +34,7 @@ What it covers
 · Color and brightness: banding and dithering, gamma, black and white clipping, white balance consistency, brightness ladder, saturation. Compare a smooth ramp with 64 known steps side by side, or match solid grays to fine black-and-white stripes.
 · Defects and uniformity: gray-field uniformity, solid-color uniformity, low-light gray sweep, image retention and burn-in, surface defects, local dimming zones.
 · Motion: motion blur, afterimage, flicker (PWM), moving text, app frame rate and frame interval jitter. Moving targets travel within the dynamic panel.
-· VR-specific: single-eye mask, binocular alignment, eye brightness and white balance match, chromatic aberration, distortion, sweet spot, field-of-view boundary, screen door effect, fusion and IPD fit. Per-eye images cover the central field of view.
+· VR-specific: single-eye mask, binocular alignment, eye brightness and white balance match, chromatic aberration, distortion, sweet spot, field-of-view boundary, screen door effect, fusion and IPD fit. Single-eye white fields fill the view. Fusion and IPD checks use central targets.
 
 Controls
 

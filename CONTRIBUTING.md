@@ -8,8 +8,8 @@
 
 | 工具 | 版本 | 说明 |
 | --- | --- | --- |
-| JDK | 21 | AGP 8.13 / Gradle 8.13 要求 |
-| Android SDK | `platforms;android-35`、`build-tools;35.0.0`、`platform-tools` | `compileSdk` / `targetSdk` 都是 35 |
+| JDK | 21 | 工程与 CI 使用 Gradle 9.6.0、AGP 9.5.3 |
+| Android SDK | `platforms;android-35`、`build-tools;36.0.0`、`platform-tools` | `compileSdk` / `targetSdk` 都是 35 |
 | `pico-cli` | 1.x（`npm i -g @picoxr/pico-cli`） | 可选，用于设备管理与环境自检 |
 | `adb` | 任意近期版本 | 安装与调试 |
 
@@ -25,7 +25,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"
 SDK 组件用 `sdkmanager` 装：
 
 ```bash
-sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+sdkmanager "platform-tools" "platforms;android-35" "build-tools;36.0.0"
 ```
 
 下载被网络截断时（`Error reading Zip content`、`SSL unexpected eof`）直接重跑同一条命令，通常第二次就过。
@@ -41,7 +41,7 @@ setup 要求 PATH 上有 `claude` CLI；没有会直接失败并提示，不需�
 
 ## 在 Android Studio 使用 PICO Emulator
 
-本机工程和 Android Studio 使用同一 SDK 根目录 `~/Library/Android/sdk/`。其中 API 35 和 Build Tools 35.0.0 链接到已安装的 Homebrew SDK 组件。PICO 6.3 的模拟器和系统镜像位于 `~/Library/PICO/sdk/6.3/emulator/`。下面的命令在 macOS 终端运行。
+本机工程和 Android Studio 使用同一 SDK 根目录 `~/Library/Android/sdk/`。PICO 6.3 的模拟器和系统镜像位于 `~/Library/PICO/sdk/6.3/emulator/`。下面的命令在 macOS 终端运行。
 
 ```bash
 ADB="$HOME/Library/Android/sdk/platform-tools/adb"
@@ -76,6 +76,19 @@ SERIAL=emulator-5554
 从仓库根目录运行 `open -a "Android Studio" "$PWD"` 打开工程。已有 PICO Spatial Plugin 时，也可以通过 **View → Tool Windows → PICO** 打开设备面板，在已有 PICO 模拟器行点击 **Start**。通过 CLI 启动的实例上线后，Studio 和终端会通过本机同一个 adb server 发现它。
 
 仅检查设备连接时，可在 Studio 欢迎页打开 **More Actions → Virtual Device Manager**。本机显示名为 **Pico swan_arm64**，类型为 **Virtual**，开机后显示 **Android 16.0 | arm64**、API **36**。需要部署时，在工程工具栏选择 **app** 运行配置，再从目标设备菜单选择该模拟器，点击 **Run** 或 **Debug**。[Android Studio 运行指南](https://developer.android.com/studio/run)
+
+## 重编单眼遮罩材质
+
+修改 `spatial/eye-mask/Sources/Scenes/EyeMask.usda` 后，用本机 PICO Spatial Editor 编译材质，再更新 APK 的资产。临时目录存放编辑器缓存和编译记录。
+
+```bash
+mask_build=$(mktemp -d)
+cp -R spatial/eye-mask "$mask_build/source"
+pico-cli editor pack --project "$mask_build/source/EyeMask.spatialproject" \
+  --workspace-root "$mask_build" --bundle-name eye-mask \
+  --output-path "$mask_build/out/eye-mask.bundle" --sidecar-dir "$mask_build/out" &&
+  cp "$mask_build/out/eye-mask.bundle" app/src/main/assets/eye-mask.bundle
+```
 
 ## 构建与验证
 
