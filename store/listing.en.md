@@ -15,7 +15,7 @@ Dozens of display checks for your PICO headset.
 1.0.0 · First public release
 
 - Dozens of display checks covering basic patterns, color and brightness, defects and uniformity, motion, and VR-specific behavior.
-- A report that records pass, issue or skipped per check, down to the individual frame.
+- A report that records pass, issue or skipped per check, down to the individual frame, with optional observation notes.
 - Four ways to operate: controller, hand drag, look down for the toolbar, or the on-panel buttons.
 - Controller: thumbstick left/right to change frames, A for next, X to mark an issue, B/Y to go back.
 - Chinese and English UI, following the system language.
@@ -31,18 +31,18 @@ Spec sheets don't tell you about dead pixels, color casts, uneven brightness, mo
 What it covers
 
 · Basics: solid color cycle, pixel locator, gray steps, single gray levels, gradients, checkerboard, sharpness, text clarity, full-field check.
-· Color and brightness: banding and dithering, gamma, black and white clipping, white balance consistency, brightness ladder, saturation.
-· Defects and uniformity: gray-field uniformity, solid-color uniformity, low-light gray sweep, image retention and burn-in, surface defects.
-· Motion: motion blur, afterimage, flicker (PWM), moving text.
-· VR-specific: single-eye mask, binocular alignment, eye brightness match, eye white balance match.
+· Color and brightness: banding and dithering, gamma, black and white clipping, white balance consistency, brightness ladder, saturation. Compare a smooth ramp with 64 known steps side by side, or match solid grays to fine black-and-white stripes.
+· Defects and uniformity: gray-field uniformity, solid-color uniformity, low-light gray sweep, image retention and burn-in, surface defects, local dimming zones.
+· Motion: motion blur, afterimage, flicker (PWM), moving text, app frame rate and frame interval jitter. Moving targets travel within the dynamic panel.
+· VR-specific: single-eye mask, binocular alignment, eye brightness and white balance match, chromatic aberration, distortion, sweet spot, field-of-view boundary, screen door effect, fusion and IPD fit. Per-eye images cover the central field of view.
 
 Controls
 
-Use a controller, your hands, or your gaze. Thumbstick left/right steps through frames, A goes to the next frame, X marks an issue, B/Y goes back. Without a controller, drag left or right on the panel to change frames, or look down to bring up the toolbar. Every action also has a button, so no single input method is required.
+Use a controller, your hands, or your gaze. Thumbstick left/right steps through frames, A goes to the next frame, X marks an issue, B/Y goes back. The toolbar hides when you enter a check or change frames. Without a controller, drag left or right on the panel to change frames, or look down to bring up the toolbar. Every action also has a button, so no single input method is required.
 
 Report and safety
 
-Each check ends as pass, issue or skipped, and issues are recorded per frame. A static image left on screen for too long can cause retention, so PixelLens warns on the menu and stops automatically after 30 seconds without input, returning to the menu. If it stays idle there, the app exits and gives the display back to the system.
+Each check ends as pass, issue or skipped, and issues are recorded per frame. Individual checks accumulate until the app closes. Retesting replaces that result. Add notes, review the recorded time and system display mode, and scroll to capture longer reports. A static image left on screen for too long can cause retention, so PixelLens warns on the menu and stops automatically after 30 seconds without input, returning to the menu. If it stays idle there, the app exits and gives the display back to the system.
 
 Privacy
 
@@ -50,4 +50,4 @@ Everything runs locally. Results exist only for the current run and are cleared 
 
 Languages and compatibility
 
-Chinese and English, following the system language. Built with PICO Spatial SDK for PICO OS 6, using the full field of view of PICO headsets.
+Chinese and English, following the system language. Built with PICO Spatial SDK for PICO OS 6, tested on PICO Space Pro.

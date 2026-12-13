@@ -55,8 +55,9 @@ app/src/main/java/com/mrniu/pixellens/
 │   ├── input/                   手柄 → NavCommand
 │   └── pattern/
 │       ├── FullFieldPlane.kt    铺满视场的 ECS 平面（相机锚定）
-│       ├── FrameSource.kt       FrameSpec → 位图 + 采样方式
-│       ├── Painters.kt          PatternSpec 的 Canvas 绘制
+│       ├── FrameSource.kt       静态图案 → 位图 + 采样方式
+│       ├── StereoFrameSource.kt 左右眼分别绘制到并排位图
+│       ├── Painters.kt          PatternSpec.Static 的 Canvas 绘制
 │       └── CustomPainters.kt    按 key 注册的专用画面
 └── core/                        纯 Kotlin：目录、帧描述、会话、结果
 ```
@@ -83,8 +84,8 @@ app/src/main/java/com/mrniu/pixellens/
 两份必须同步：改编号或口径先改本节并说明理由，再改 `CheckCatalog`。实现与本节冲突时暂停，先对齐。
 
 实现进度（2026-12）：目录与可运行项均为数十项（R-01 报告页由页面自身处理），
-`FrameSource` 能渲染全部 `FrameSpec` 类型。四张 VR 专用画面（`vr.chromatic`、`vr.sweetSpot`、
-`vr.fusion`、`vr.ipd`）是首版几何示意，**可以整体重画**，不影响任何调用方。
+纯色直接使用材质，静态图案使用纹理，动态和分眼图案使用各自的覆盖层。
+融合和 IPD 检测需要左右眼分别收到目标；共享图案只用于两眼看同一画面的项目。
 
 ### 通用交互
 
@@ -92,7 +93,7 @@ app/src/main/java/com/mrniu/pixellens/
 - 手柄：左右摇杆横推翻帧（一次推到底只翻一帧），`A` 下一帧，`X` 标记异常；
   `B` / `Y` 退回上一级（检测中回目录，目录页退出应用）。
 - 手势：在面板上左右拖动翻帧，向左下一帧、向右上一帧；按钮点击不受影响。
-- 每项结束落到 **通过 / 异常（附备注）/ 跳过** 之一。
+- 每项结束落到 **通过 / 异常（附备注）/ 跳过** 之一。逐项抽检在同一进程内累计，重测替换该项；开始全量新一轮时清空旧结果。记录异常帧编号，报告中可补观察备注。
 - 画面切换不做淡入淡出——过渡会污染残影观察。
 - 除标注「手动」的项目外，画面自动停留由用户按键推进，不设定时切换。
 
@@ -108,14 +109,14 @@ app/src/main/java/com/mrniu/pixellens/
 | PH-06 | 棋盘格 | 1/2/4/8 px 棋盘，逐档切换 | 棋盘是否清晰、有无摩尔纹或糊成一片 |
 | PH-07 | 解析力 | 细线网格 + 西门子星，中心与四角各一组 | 星芒中心是否糊、边缘线是否粘连 |
 | PH-08 | 文字清晰度 | 同一段文字 5 档字号（正文到小字） | 最小字号能否读清、边缘是否发虚 |
-| PH-09 | 满幅检查 | 带 1 px 边框的纯色 + 四角标记 | 边框是否完整可见，有没有黑边或被裁切 |
+| PH-09 | 满幅检查 | 带一纹素外框的纯色 + 四个内移角标 | 记录角标和外框的可见范围；检测面超出视场时，外框会被裁切 |
 
 ### B. 色彩与亮度
 
 | ID | 名称 | 画面 | 判定提示 |
 | --- | --- | --- | --- |
-| PH-10 | 色带与抖动 | 8-bit 与 16-bit 平滑渐变并排 | 是否有竖条台阶；抖动是否可见颗粒 |
-| PH-11 | 伽马 | 50% 灰底上叠 10 个不同亮度小方块 | 哪个方块与背景融合，估计伽马偏高还是偏低 |
+| PH-10 | 色带与抖动 | 同一张 8-bit 纹理中，左侧平滑灰度渐变、右侧 64 级量化渐变，端点均为黑与白 | 以右侧已知台阶为对照，观察左侧可见的色带或颗粒 |
+| PH-11 | 伽马 | 等面积黑白细纹参考与均匀灰块 | 细纹视觉混合后，观察哪一档与它等亮；记录视觉匹配结果 |
 | PH-12 | 黑位与白位 | 黑底上 1–5% 暗块；白底上 95–100% 亮块 | 最暗/最亮几档消失，也就是剪切点在哪 |
 | PH-13 | 色温一致性 | 白场 + 冷/暖参考条 | 白场是否偏黄或偏蓝；左右眼是否一致 |
 | PH-14 | 亮度阶梯 | 10 档纯白（10%–100%） | 每档是否均匀递进，有无跳变 |
@@ -137,22 +138,22 @@ app/src/main/java/com/mrniu/pixellens/
 | ID | 名称 | 画面 | 判定提示 |
 | --- | --- | --- | --- |
 | PH-21 | 拖影 | 高对比方块沿固定轨迹匀速移动，三档速度 | 方块后面有没有持续影子 |
-| PH-22 | 余像 | 白块停留 5 秒后整屏切黑 | 黑场上是否残留亮斑，多久消失 |
-| PH-23 | 闪烁/PWM | 10% / 30% / 50% 灰场各停留 10 秒 | 是否感到闪烁或眼疲劳（低亮度最明显） |
+| PH-22 | 余像 | 黑底局部白块，手动观察 5 秒后切黑 | 黑场上是否残留亮斑，多久消失 |
+| PH-23 | 闪烁/PWM | 10% / 30% / 50% 灰场各手动观察 10 秒 | 是否感到闪烁（低亮度最明显） |
 | PH-24 | 动态文字 | 一行文字横向滚动，三档速度 | 运动中能否读清 |
-| PH-25 | 刷新率与抖动 | 白条按「每帧固定步长」扫过，面板上给出实测帧率与抖动 | 白条是否匀速；停顿或跳跃说明帧间隔不稳 |
+| PH-25 | 应用帧率与抖动 | 白条按 Compose 帧固定步长扫过，显示应用帧率与帧间隔标准差 | 观察白条是否匀速；设备显示模式的刷新率另见报告 |
 
 ### E. VR 特有
 
 | ID | 名称 | 画面 | 判定提示 |
 | --- | --- | --- | --- |
-| VR-01 | 单眼遮罩 | 任一画面 + 左眼 / 右眼 / 双眼三种模式 | 分别看左右面板，定位单侧问题 |
+| VR-01 | 单眼遮罩 | 目标为任一画面的左眼 / 右眼 / 双眼模式；目前目录仅提供白场，单眼遮罩的覆盖限制见 8.4 | 分别观察左右眼的白场，记录单侧差异 |
 | VR-02 | 双眼对齐 | 十字准星 + 网格，双眼同时可见 | 左右眼的十字是否重合，有没有上下/左右错位 |
 | VR-03 | 双眼亮度匹配 | 左半屏白、右半屏白交替遮罩 | 两只眼睛看到的白色亮度是否一致 |
 | VR-04 | 双眼色温匹配 | 白场 + 单眼遮罩 | 左右眼色温是否一致 |
 | VR-05 | 色差/紫边 | 高对比白线、白点在视场中心与边缘 | 边缘是否出现彩色描边（色散） |
 | VR-06 | 畸变与边缘拉伸 | 方格网格铺满视场 | 网格线是否笔直；边缘格子是否明显拉宽 |
-| VR-07 | 甜点区 | 中心与四角各一组细字/细线 | 转头看边缘时，清晰度下降多少 |
+| VR-07 | 甜点区 | 中心与四角各一组细字/细线 | 画面锚定头部，保持头部平视，移动视线比较各组清晰度 |
 | VR-08 | 视场边界 | 全屏纯色 + 视场边缘标记 | 画面能铺到多边缘；有没有黑角 |
 | VR-09 | 纱窗效应 | 1 px 棋盘与细网格 | 是否看到网格状颗粒（SDE） |
 | VR-10 | 融合压力 | 左右眼轻微视差的小目标 | 能否轻松融合成单一图像，有无重影 |
@@ -170,16 +171,19 @@ app/src/main/java/com/mrniu/pixellens/
 
 ```kotlin
 enum class Verdict { PASS, FAIL, SKIPPED }
+enum class ExitReason { EARLY_EXIT, IDLE_TIMEOUT, RENDER_FAILED }
 
 data class CheckResult(
     val checkId: String,
     val verdict: Verdict,
     val note: String = "",
-    val timestampMillis: Long,
+    val timestampMillis: Long = 0L,
+    val markedFrames: Set<Int> = emptySet(),
+    val exitReason: ExitReason? = null,
 )
 ```
 
-扩展（例如坏点坐标）单独加字段，不要塞进 `note` 字符串。
+`markedFrames` 保存从 0 开始的帧下标，报告显示从 1 开始的编号及帧名。中途返回或空闲超时的原因写入 `exitReason`，正常完成或跳过单项时留空。`note` 留给用户在报告中补充观察。
 
 ## 6. 测试与实现纪律
 
@@ -193,20 +197,20 @@ data class CheckResult(
 ## 7. Stage 与渲染
 
 - `DefaultStage` 提供沉浸式空间，manifest 声明 `stage.id`、`stage.style = 3`（Full）。
-- 检测画面在 Stage 里直接铺满视场；不要用窗口容器的尺寸概念（1080×640 dp 那套是 planar 的）。
+- 双眼共享的纯色和静态图案使用 Stage 中的满视场检测面。分眼图案与运动目标各自受覆盖层面板尺寸限制。
 - 画面颜色直接给 ARGB，不经过主题；需要精确灰阶时用 sRGB 数值换算。
-- 沉浸意味着没有窗口边框和标题栏——检测中随时低头或按返回都能离开，控制条自动收起。
+- 进入检测及翻帧后隐藏 HUD，控制面板仍可接收横向拖动。低头唤出 HUD，返回键离开检测。单纯头动不会刷新空闲计时。
 
 场景由三层叠起来，层与层的距离是硬约束：
 
 | 层 | 距离 | 内容 | 说明 |
 | --- | --- | --- | --- |
 | 检测面 | 1.2 m | 3.6 m 见方的 ECS 平面 | 铺满视场；纯色和静态图案都走这里 |
-| 双目覆盖层 | 1.1 m | 3.6 m 见方的 2D 面板（`LengthUnit.Meters`） | 只给双目帧；尺寸仍受平台上限约束，见 8.4 |
-| 动态覆盖层 | 1.1 m | 1600×900 dp 的 2D 面板 | 只给逐帧重绘的图案（方块扫过、文字滚动、刷新率探针） |
+| 双目覆盖层 | 1.1 m | 遮罩使用 3.6 m 米制面板；中央目标使用独立的 512×512 dp 面板 | 同一帧只启用其中一个。大面板受平台裁切，小目标在正方形面板上分眼绘制 |
+| 动态覆盖层 | 1.1 m | 1600×900 dp 的 2D 面板 | PH-21 方块、PH-24 滚动文字和 PH-25 应用帧节奏白条只在面板内运动，面板外由检测面显示背景色 |
 | 控制面板 | 1.05 m | 1200×720 dp 的 2D 面板 | 目录、控制条、报告共用同一块 |
 
-## 8. SDK API 速查（均在本项目真机验证）
+## 8. SDK API 速查
 
 这一节只记「怎么用」，不解释 SDK 原理。完整文档在
 `~/Library/PICO/sdk/6.3/agent-vault/spatial/`（`documentation/`、`api-reference/`、`sample-snippets/`）。
@@ -226,30 +230,27 @@ anchor.components.set(ModelComponent(mesh, material))
 ```
 
 `mesh` 用 `MeshResource.createPlane(3.6f, 3.6f, 0f)`，`material` 用
-`UnlitMaterial.create(BlendingMode.OPAQUE).setCullingMode(NONE).setApplyToneMapping(false)`。
-关掉 tone mapping 和剔除，颜色值才会原样输出、从背面看才不是空的。
+`UnlitMaterial.create(BlendingMode.OPAQUE)`。在材质上调用 `setCullingMode(MaterialCullingMode.NONE)` 和 `setApplyToneMapping(false)`，关闭背面剔除和色调映射。
 
 ### 8.2 把位图贴上去
 
 ```kotlin
-val texture = TextureResource.create(bitmap, TextureCreateOption(mipmapMode = NONE))
-material.setBaseColorTextureParameter(
-    MaterialTextureParameter(
-        texture,
-        MaterialTextureSampler(
-            magFilter = if (nearest) MagFilter.NEAREST else MagFilter.LINEAR,
-            minFilter = if (nearest) MinFilter.NEAREST else MinFilter.LINEAR,
-            wrapS = WrapMode.CLAMP_TO_EDGE,
-            wrapT = WrapMode.CLAMP_TO_EDGE,
-        ),
-    ),
-)
+val texture = TextureResource.create(bitmap, TextureCreateOption().apply {
+    mipmapMode = TextureMipmapMode.NONE
+})
+val sampler = MaterialTextureSampler().apply {
+    magFilter = if (nearest) SamplerMagFilter.NEAREST else SamplerMagFilter.LINEAR
+    minFilter = if (nearest) SamplerMinFilter.NEAREST else SamplerMinFilter.LINEAR
+    sWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
+    tWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
+}
+material.setBaseColorTextureParameter(MaterialTextureParameter(texture, sampler))
 ```
 
 最近邻还是线性由图案决定：硬边（棋盘、网格、灰阶条带）用最近邻，否则 1 px 图案会被插值糊成灰；
-渐变和文字用线性。判定逻辑集中在 `FrameSource.isHardEdged()`。
+普通渐变和文字用线性。PH-10 的并排对照用最近邻保留已知台阶，PH-11 也用最近邻保留参考条纹。判定逻辑集中在 `FrameSource.isHardEdged()`。
 
-纯色**不要**走位图：`FullFieldPlane.setColor()` 直接改材质颜色，避免任何采样误差。
+纯色由 `FullFieldPlane.setColor()` 设置独立材质的底色。由图案切回纯色时先挂上纯色材质，再释放图案的材质与纹理。
 
 ### 8.3 2D 面板（SpatialUI）
 
@@ -271,7 +272,7 @@ content.addEntity(anchor)
 
 ```kotlin
 StereoImage(
-    bitmap = stereoBitmap.leftRight(leftArgb, rightArgb).asImageBitmap(),
+    bitmap = bitmap, // 由 StereoFrameSource.render(frame).asImageBitmap() 生成
     textureLayout = TextureLayout.SideBySide,
     modifier = Modifier.fillMaxSize(),
 )
@@ -279,6 +280,8 @@ StereoImage(
 
 左半张进左眼、右半张进右眼。位图要够大（本项目 1024×512）：2×1 的位图被放大后会被插值成渐变，
 左右眼的纯色会变成灰阶，检测结果不可信。
+
+VR-01/03/04 分别设置每眼底色。VR-10 的 `FUSION_TARGET` 在每眼画一个位置略有偏移的点，VR-11 的 `IPD_MARKERS` 在每眼画中心点和该眼自己的标记。这些帧的有效范围均限于面板中央视场。
 
 **已知限制（未解决）**：`StereoImage` 只能放在 2D 面板里，而单块面板覆盖不到整个视场。
 5120×2880 的 spatial 截图上，`panelSize(3.6 m)` 只覆盖 74% × 75%，此后再调大也会被平台封顶；
@@ -289,10 +292,14 @@ SDK 6.3.4 没有按眼渲染的 ECS 材质或渲染层 API，所以双目检测�
 ### 8.5 输入
 
 ```kotlin
-// 手柄：摇杆横推翻帧，A → 下一帧，X → 标记异常，B/Y → 退回上一级
-val action = controller.action
-if (action.right.aButtonPressed) emit(NavCommand.Next)
-if (action.right.bButtonPressed || action.left.yButtonPressed) emit(NavCommand.Back)
+// input 为监听器复用的 ControllerInput，保留按键边沿和摇杆回中状态。
+val batch = input.onSample(
+    leftStickX = action.left.thumbstickValue.x,
+    rightStickX = action.right.thumbstickValue.x,
+    a = action.right.aButtonPressed, b = action.right.bButtonPressed,
+    x = action.left.xButtonPressed, y = action.left.yButtonPressed,
+)
+if (batch.isNotEmpty()) commands.tryEmit(batch)
 
 // B/Y 直接读按键状态：PICO Stage 运行时会吞掉 KEYCODE_BACK，实测到不了 Activity。
 // 系统返回（手势/按键）仍由 LaunchActivity 注册 OnBackInvokedCallback 经 BackDispatch 转回场景。
@@ -313,7 +320,7 @@ Modifier.spatialHoverEffect().clickable(enabled) { app.apply(NavCommand.Next) }
 ```kotlin
 LaunchedEffect(period) {
     val start = withFrameNanos { it }
-    while (true) withFrameNanos { now -> progress = ((now - start) % period) / period }
+    while (true) withFrameNanos { now -> progress = ((now - start) % period).toFloat() / period }
 }
 ```
 
@@ -322,28 +329,28 @@ LaunchedEffect(period) {
 ### 8.7 资源生命周期
 
 `FullFieldPlane` 拥有 mesh、material、texture，必须在 `DisposableEffect.onDispose` 里
-调 `destroy()`。替换纹理时先关旧的再换新的，否则长时间跑全部检测项会累积显存。
+调 `destroy()`。替换纹理时先绑定新纹理，再释放旧纹理，以免切换时检测面有一帧没有纹理。
 
 ## 9. 新增一项检测：照着做就行
 
-以「新增 PH-25 局部对比」为例，只碰两三个文件：
+以现有 PH-26 局部调光分区为例，前两帧用 `PatternSpec.LocalDimming` 画白块，最后一帧用 `FrameSpec.Solid` 显示全白参考。
 
 1. **加目录条目** —— `core/CheckCatalog.kt` 里追加 `CheckSpec(id, title, group, purpose, frames)`。
    导航、目录页、控制条、结果记录、编号连续性测试都会自动生效。
 2. **选帧类型** —— 先看能不能用现成的：
-   - 单色 → `FrameSpec.Solid("白", Argb.WHITE)`
-   - 现成图案 → `FrameSpec.Pattern("棋盘", PatternSpec.Checker(...))`，可选 `GraySteps`、`Gradient`、`Grid`、`Text`、`Star`、`Blocks`、`Border`、`MovingBlock`、`ScrollingText`
-   - 左右眼不同 → `FrameSpec.Stereo("遮罩", Argb.WHITE, Argb.BLACK)`
+   - 单色 → `FrameSpec.Solid(LocalizedText("白", "White"), Argb.WHITE)`
+   - 静态图案 → `FrameSpec.Pattern(LocalizedText("棋盘", "Checkerboard"), PatternSpec.Checker(4, Argb.WHITE, Argb.BLACK))`
+   - 运动图案 → `FrameSpec.Pattern` 配 `PatternSpec.Dynamic`，由 `HomeStage.kt` 的 `DynamicOverlay` 逐帧绘制
+   - 左右眼不同 → `FrameSpec.Stereo(LocalizedText("左眼", "Left eye"), Argb.WHITE, Argb.BLACK)`，需要逐眼标记时指定 `StereoPattern`
    - 都不是 → 见第 3 步
 3. **要自定义画面时** —— 在 `content/pattern/CustomPainters.kt` 的 `render(key, sizePx)` 里加一个
    `when` 分支，用 `Canvas` 画一张 `sizePx` 见方的位图，然后目录里用 `FrameSpec.Custom(label, key)` 引用。
    没注册的 key 会画占位文字，不会崩溃，可以先占位后补画面。
-4. **需要新参数时** —— 在 `core/FrameSpec.kt` 的 `PatternSpec` 里加数据类，然后在
-   `Painters.kt` 补一个 `when` 分支。`isHardEdged()` 的 `when` 是穷尽的，漏了编译不过，不会静默出错。
+4. **需要新图案类型时** —— 在 `core/FrameSpec.kt` 定义参数。静态图案实现 `PatternSpec.Static`，在 `Painters.kt` 补绘制分支，在 `FrameSource.isHardEdged()` 选采样方式。动态图案实现 `PatternSpec.Dynamic` 并接入 `DynamicOverlay`。
 5. **补一条断言** —— `CheckCatalogTest` 会自动覆盖编号唯一与顺序；只有真正新增规则时才加测试。
 6. **真机确认** —— 装上去，用目录里对应条目进一次，截图或肉眼确认。`adb screencap` 抓不到 Spatial
    画面，必须用 `pico-cli capture screenshot --spatial`。
-7. **回写文档** —— 第 5 节的表格加一行，并把实现进度行改成新的数字。
+7. **回写文档** —— 第 5 节的表格补齐画面和观察口径，实现进度沿用「数十项」。
 
 ## 10. 多语言、状态与静态画面安全
 
@@ -369,7 +376,7 @@ LaunchedEffect(period) {
 静态画面停留过久会在面板上留下残影，极端情况下烧屏。这条是产品级约束，不是可选项：
 
 - 目录页底部固定显示警告。
-- **30 秒无操作**：检测页停止本次检测并回到目录；已在目录页则退出应用。实现见 `HomeStage.IDLE_TIMEOUT_MILLIS` 与 `AppState.onIdleTimeout()`。
+- **30 秒无操作**：检测页停止本次检测并回到目录，报告页回目录，目录页退出应用。滚动目录或报告列表属于导航输入。实现见 `HomeStage.IDLE_TIMEOUT_MILLIS` 与 `AppState.onIdleTimeout()`。
 - 头部轻微转动不算操作，只有明确的导航/按钮输入才重置计时——否则人盯着画面不动时保护会失效。
 - 改超时时长要同步三处：常量、目录页警告文案（`Strings.burnInWarning`）、README。
 
