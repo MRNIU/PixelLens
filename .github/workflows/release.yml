@@ -34,7 +34,7 @@ jobs:
       - name: 安装 Android SDK 组件
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
+          packages: 'platforms;android-35 build-tools;36.0.0'
 
       - name: 还原签名密钥
         env:
@@ -67,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/release/*.apk | head -n1)
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           "$BUILD_TOOLS/apksigner" verify --print-certs "$APK"
 
       - name: 发布到 GitHub Release
