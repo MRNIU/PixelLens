@@ -54,7 +54,14 @@ jobs:
           EOF
 
       - name: 打包 Release APK
-        run: ./gradlew :app:assembleRelease --stacktrace
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          args=(:app:assembleRelease --stacktrace)
+          if [[ -n "$VERSION_NAME" ]]; then
+            args+=("-Ppixellens.versionName=$VERSION_NAME")
+          fi
+          ./gradlew "${args[@]}"
 
       - name: 校验签名
         run: |
