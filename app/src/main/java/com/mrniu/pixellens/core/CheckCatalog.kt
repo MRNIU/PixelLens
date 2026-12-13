@@ -78,7 +78,7 @@ object CheckCatalog {
                         linePx = 3,
                         lineArgb = Argb.gray(24),
                         backgroundArgb = Argb.BLACK,
-                        crosshair = true,
+                        rowSpacingPx = 256,
                     ),
                 ),
             ),
@@ -142,12 +142,11 @@ object CheckCatalog {
             id = "PH-07",
             title = l("解析力", "Sharpness"),
             group = CheckGroup.BASIC,
-            purpose = l("星芒中心是否糊、边缘线是否粘连。", "Is the center of the star blurred, and do edge lines merge?"),
+            purpose = l("比较中央与四角的靶标：星芒在哪里开始模糊，网格细线能否分清？", "Compare the center target with all four corner targets. Where do the spokes blur, and can you separate the fine grid lines?"),
             frames = listOf(
-                pattern(l("西门子星", "Siemens star"), PatternSpec.Star(72, Argb.WHITE, Argb.BLACK)),
                 pattern(
-                    l("细线网格", "Fine grid"),
-                    PatternSpec.Grid(8, 1, Argb.WHITE, Argb.BLACK),
+                    l("西门子星与细线网格", "Siemens stars and fine grids"),
+                    PatternSpec.ResolutionTargets(72, Argb.WHITE, Argb.BLACK),
                 ),
             ),
         ),
@@ -172,10 +171,10 @@ object CheckCatalog {
             id = "PH-09",
             title = l("满幅检查", "Full-Field Check"),
             group = CheckGroup.BASIC,
-            purpose = l("边框是否完整可见，有没有黑边或被裁切。", "Is the border complete, with no black margins or cropped edges?"),
+            purpose = l("先找四角标记，再记录能看到哪几段一纹素边框。检测面超出视场时，外框会被裁切。", "Find the four corner marks, then note which parts of the one-texel border you can see. The field of view can crop the outer border of the test plane."),
             frames = listOf(
-                pattern(l("白框", "White border"), PatternSpec.Border(Argb.BLACK, Argb.WHITE, 2)),
-                pattern(l("黑框", "Black border"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 2)),
+                pattern(l("白框", "White border"), PatternSpec.Border(Argb.BLACK, Argb.WHITE, 1, cornerMarkers = true)),
+                pattern(l("黑框", "Black border"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 1, cornerMarkers = true)),
             ),
         ),
 
@@ -184,15 +183,14 @@ object CheckCatalog {
             id = "PH-10",
             title = l("色带与抖动", "Banding & Dithering"),
             group = CheckGroup.COLOR,
-            purpose = l("是否有竖条台阶；抖动是否可见颗粒。", "Any vertical steps, and does the dither pattern show visible grain?"),
+            purpose = l(
+                "以右侧 64 级灰阶为参照，观察左侧平滑渐变中是否能看到色带或颗粒。",
+                "Use the 64 gray levels on the right as a reference. Look for bands or grain in the smooth gradient on the left.",
+            ),
             frames = listOf(
                 pattern(
-                    l("平滑渐变", "Smooth gradient"),
-                    PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.HORIZONTAL),
-                ),
-                pattern(
-                    l("64 级量化", "64-level quantized"),
-                    PatternSpec.Gradient(Argb.BLACK, Argb.WHITE, GradientAxis.HORIZONTAL, bands = 64),
+                    l("左侧平滑渐变 · 右侧 64 级灰阶", "Smooth gradient on the left · 64 gray levels on the right"),
+                    PatternSpec.GrayRampComparison,
                 ),
             ),
         ),
@@ -200,17 +198,11 @@ object CheckCatalog {
             id = "PH-11",
             title = l("伽马", "Gamma"),
             group = CheckGroup.COLOR,
-            purpose = l("哪个方块与背景融合，估计伽马偏高还是偏低。", "Which block blends into the background tells you whether gamma runs high or low."),
+            purpose = l("让黑白条纹在视野中融成一片，找出与它看起来最接近的均匀灰块。", "Let the black and white stripes blend together in your view. Which solid gray patch looks closest in brightness?"),
             frames = listOf(
                 pattern(
-                    l("50% 灰底", "50% gray background"),
-                    PatternSpec.Blocks(
-                        backgroundArgb = Argb.gray(128),
-                        blockColors = listOf(100, 112, 120, 124, 127, 129, 132, 136, 144, 156)
-                            .map(Argb::gray),
-                        blockPx = 120,
-                        gapPx = 24,
-                    ),
+                    l("等宽条纹与均匀灰块", "Equal-width stripes and gray patches"),
+                    PatternSpec.GammaMatch(levels = (45..90 step 5).toList()),
                 ),
             ),
         ),
@@ -262,13 +254,10 @@ object CheckCatalog {
             id = "PH-14",
             title = l("亮度阶梯", "Brightness Ladder"),
             group = CheckGroup.COLOR,
-            purpose = l("每一档亮度是否均匀递进，有没有跳变。", "Does brightness step evenly, or does it jump?"),
-            frames = listOf(
-                pattern(
-                    l("10 档白", "10 white steps"),
-                    PatternSpec.GraySteps(levels = (1..10).map { it * 255 / 10 }),
-                ),
-            ),
+            purpose = l("从 10% 到 100% 逐档切换全屏灰场，观察相邻两档亮度如何变化。", "Step through full-field grays from 10% to 100% and compare the brightness of adjacent levels."),
+            frames = (10..100 step 10).map { percent ->
+                solid(l("$percent% 全屏", "$percent% full field"), Argb.grayPercent(percent))
+            },
         ),
         CheckSpec(
             id = "PH-15",
@@ -375,77 +364,6 @@ object CheckCatalog {
             ),
         ),
 
-        // ---------------------------------------------------------------- D. 动态
-        CheckSpec(
-            id = "PH-21",
-            title = l("拖影", "Motion Blur"),
-            group = CheckGroup.MOTION,
-            purpose = l("方块后面有没有持续影子。", "Does the moving block leave a trailing shadow?"),
-            frames = listOf(4000, 2500, 1500).map { period ->
-                pattern(
-                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
-                    PatternSpec.MovingBlock(Argb.BLACK, Argb.WHITE, 160, period),
-                )
-            },
-        ),
-        CheckSpec(
-            id = "PH-22",
-            title = l("余像", "Afterimage"),
-            group = CheckGroup.MOTION,
-            purpose = l("黑场上是否残留亮斑，多久消失。", "Does a bright patch linger on the black field, and for how long?"),
-            frames = listOf(
-                solid(l("白块停留", "White patch (hold)"), Argb.WHITE),
-                solid(l("切黑", "Cut to black"), Argb.BLACK),
-            ),
-        ),
-        CheckSpec(
-            id = "PH-23",
-            title = l("闪烁/PWM", "Flicker (PWM)"),
-            group = CheckGroup.MOTION,
-            purpose = l("是否感到闪烁或眼疲劳，低亮度最明显。", "Do you notice flicker or eye strain? It is strongest at low brightness."),
-            frames = listOf(10, 30, 50).map { percent ->
-                solid(l("$percent% 灰", "$percent% gray"), Argb.grayPercent(percent))
-            },
-        ),
-        CheckSpec(
-            id = "PH-24",
-            title = l("动态文字", "Moving Text"),
-            group = CheckGroup.MOTION,
-            purpose = l("运动中能否读清。", "Can you read the text while it moves?"),
-            frames = listOf(6000, 4000, 2500).map { period ->
-                pattern(
-                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
-                    PatternSpec.ScrollingText(
-                        content = "PixelLens MOVING TEXT 0123456789",
-                        sizePx = 72,
-                        foregroundArgb = Argb.WHITE,
-                        backgroundArgb = Argb.BLACK,
-                        periodMillis = period,
-                    ),
-                )
-            },
-        ),
-
-        CheckSpec(
-            id = "PH-25",
-            title = l("刷新率与抖动", "Refresh Rate & Jitter"),
-            group = CheckGroup.MOTION,
-            purpose = l(
-                "白条是否匀速；停顿或跳跃说明帧间隔不稳。",
-                "Does the bar move evenly? Stalls or jumps mean uneven frame pacing.",
-            ),
-            frames = listOf(
-                pattern(
-                    l("白条匀速", "Steady sweep"),
-                    PatternSpec.RefreshProbe(
-                        backgroundArgb = Argb.BLACK,
-                        barArgb = Argb.WHITE,
-                        barPx = 64,
-                        stepPx = 12,
-                    ),
-                ),
-            ),
-        ),
         CheckSpec(
             id = "PH-26",
             title = l("局部调光分区", "Local Dimming Zones"),
@@ -477,12 +395,84 @@ object CheckCatalog {
             ),
         ),
 
+        // ---------------------------------------------------------------- D. 动态
+        CheckSpec(
+            id = "PH-21",
+            title = l("拖影", "Motion Blur"),
+            group = CheckGroup.MOTION,
+            purpose = l("方块后面有没有持续影子。", "Does the moving block leave a trailing shadow?"),
+            frames = listOf(4000, 2500, 1500).map { period ->
+                pattern(
+                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
+                    PatternSpec.MovingBlock(Argb.BLACK, Argb.WHITE, 160, period),
+                )
+            },
+        ),
+        CheckSpec(
+            id = "PH-22",
+            title = l("余像", "Afterimage"),
+            group = CheckGroup.MOTION,
+            purpose = l("看黑底中央的白块 5 秒，然后手动切到黑场。是否留下亮斑，多久消失？", "Watch the central white patch on black for 5 seconds, then manually advance to black. Does a bright spot linger, and for how long?"),
+            frames = listOf(
+                pattern(l("白块 · 保持 5 秒", "White patch · hold 5 s"), PatternSpec.Blocks(Argb.BLACK, listOf(Argb.WHITE), 320, 0)),
+                solid(l("切黑", "Cut to black"), Argb.BLACK),
+            ),
+        ),
+        CheckSpec(
+            id = "PH-23",
+            title = l("闪烁/PWM", "Flicker (PWM)"),
+            group = CheckGroup.MOTION,
+            purpose = l("每档灰场观察 10 秒，再手动切换。在哪一档感到闪烁或眼疲劳？", "Watch each gray field for 10 seconds, then advance manually. At which level do you notice flicker or eye strain?"),
+            frames = listOf(10, 30, 50).map { percent ->
+                solid(l("$percent% 灰 · 保持 10 秒", "$percent% gray · hold 10 s"), Argb.grayPercent(percent))
+            },
+        ),
+        CheckSpec(
+            id = "PH-24",
+            title = l("动态文字", "Moving Text"),
+            group = CheckGroup.MOTION,
+            purpose = l("运动中能否读清。", "Can you read the text while it moves?"),
+            frames = listOf(6000, 4000, 2500).map { period ->
+                pattern(
+                    l("${period / 1000f} 秒/趟", "${period / 1000f} s/pass"),
+                    PatternSpec.ScrollingText(
+                        content = "PixelLens MOVING TEXT 0123456789",
+                        sizePx = 72,
+                        foregroundArgb = Argb.WHITE,
+                        backgroundArgb = Argb.BLACK,
+                        periodMillis = period,
+                    ),
+                )
+            },
+        ),
+
+        CheckSpec(
+            id = "PH-25",
+            title = l("应用帧率与抖动", "App Frame Rate & Jitter"),
+            group = CheckGroup.MOTION,
+            purpose = l(
+                "白条随应用帧回调推进。观察有无停顿，并对照应用帧率与帧间隔抖动。",
+                "The bar advances on each app frame callback. Watch for pauses and compare them with the app frame rate and frame interval jitter.",
+            ),
+            frames = listOf(
+                pattern(
+                    l("逐帧白条", "Frame-stepped bar"),
+                    PatternSpec.RefreshProbe(
+                        backgroundArgb = Argb.BLACK,
+                        barArgb = Argb.WHITE,
+                        barPx = 64,
+                        stepPx = 12,
+                    ),
+                ),
+            ),
+        ),
+
         // ---------------------------------------------------------------- E. VR 特有
         CheckSpec(
             id = "VR-01",
             title = l("单眼遮罩", "Single-Eye Mask"),
             group = CheckGroup.VR,
-            purpose = l("分别看左右面板，定位单侧问题。", "View each panel separately to isolate a one-sided problem."),
+            purpose = l("单眼遮罩仅在 PICO 视场中央有效。分别观察左眼与右眼的白场。", "The single-eye mask covers only the center of the PICO view. Observe the white field with each eye in turn."),
             frames = listOf(
                 FrameSpec.Stereo(l("左眼", "Left eye"), Argb.WHITE, Argb.BLACK),
                 FrameSpec.Stereo(l("右眼", "Right eye"), Argb.BLACK, Argb.WHITE),
@@ -511,7 +501,7 @@ object CheckCatalog {
             id = "VR-03",
             title = l("双眼亮度匹配", "Eye Brightness Match"),
             group = CheckGroup.VR,
-            purpose = l("两只眼睛看到的白色亮度是否一致。", "Do both eyes see the same white brightness?"),
+            purpose = l("单眼遮罩仅在 PICO 视场中央有效。两眼先后看到的白色亮度是否一致？", "The single-eye mask covers only the center of the PICO view. Does the same white field look equally bright to each eye?"),
             frames = listOf(
                 FrameSpec.Stereo(l("左白右黑", "Left white, right black"), Argb.WHITE, Argb.BLACK),
                 FrameSpec.Stereo(l("左黑右白", "Left black, right white"), Argb.BLACK, Argb.WHITE),
@@ -521,10 +511,10 @@ object CheckCatalog {
             id = "VR-04",
             title = l("双眼色温匹配", "Eye White Balance Match"),
             group = CheckGroup.VR,
-            purpose = l("左右眼色温是否一致。", "Do both eyes see the same white balance?"),
+            purpose = l("单眼遮罩仅在 PICO 视场中央有效。比较同一白色在左右眼中是否偏暖或偏冷。", "The single-eye mask covers only the center of the PICO view. Does the same white look warmer or cooler in either eye?"),
             frames = listOf(
-                FrameSpec.Stereo(l("左暖右冷", "Left warm, right cool"), 0xFFFFF1DC.toInt(), 0xFFDCE8FF.toInt()),
-                FrameSpec.Stereo(l("左冷右暖", "Left cool, right warm"), 0xFFDCE8FF.toInt(), 0xFFFFF1DC.toInt()),
+                FrameSpec.Stereo(l("左白右黑", "Left white, right black"), Argb.WHITE, Argb.BLACK),
+                FrameSpec.Stereo(l("左黑右白", "Left black, right white"), Argb.BLACK, Argb.WHITE),
             ),
         ),
         CheckSpec(
@@ -550,7 +540,7 @@ object CheckCatalog {
             id = "VR-07",
             title = l("甜点区", "Sweet Spot"),
             group = CheckGroup.VR,
-            purpose = l("转头看边缘时，清晰度下降多少。", "How much does clarity drop as you look toward the edges?"),
+            purpose = l("保持头部平视，把视线从中央移到四角。哪些位置的细字或线条变模糊？", "Keep your head facing forward and move your gaze from the center to each corner. Where do the letters or fine lines become blurry?"),
             frames = listOf(custom(l("中心与四角", "Center and corners"), "vr.sweetSpot")),
         ),
         CheckSpec(
@@ -559,7 +549,7 @@ object CheckCatalog {
             group = CheckGroup.VR,
             purpose = l("画面能铺到多边缘；有没有黑角。", "How far does the image reach, and are there black corners?"),
             frames = listOf(
-                pattern(l("边缘标记", "Edge markers"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 4)),
+                pattern(l("边缘标记", "Edge markers"), PatternSpec.Border(Argb.WHITE, Argb.BLACK, 4, cornerMarkers = true)),
             ),
         ),
         CheckSpec(
@@ -573,21 +563,22 @@ object CheckCatalog {
                     PatternSpec.Checker(1, Argb.WHITE, Argb.BLACK),
                     resolution = 4096,
                 ),
+                pattern(l("细网格", "Fine grid"), PatternSpec.Grid(8, 1, Argb.WHITE, Argb.BLACK)),
             ),
         ),
         CheckSpec(
             id = "VR-10",
             title = l("融合压力", "Fusion Stress"),
             group = CheckGroup.VR,
-            purpose = l("能否轻松融合成单一图像，有无重影。", "Does it fuse into a single image easily, or double?"),
-            frames = listOf(custom(l("视差目标", "Parallax target"), "vr.fusion")),
+            purpose = l("在 PICO 视场中央，左右眼略微错开的目标能否轻松合成一个点？", "In the center of the PICO view, do the slightly offset targets fuse easily into one dot?"),
+            frames = listOf(FrameSpec.Stereo(l("视差目标", "Parallax target"), Argb.BLACK, Argb.BLACK, StereoPattern.FUSION_TARGET)),
         ),
         CheckSpec(
             id = "VR-11",
             title = l("瞳距适配", "IPD Fit"),
             group = CheckGroup.VR,
-            purpose = l("调整 IPD 时，两个标记是否都能落在清晰区。", "As you adjust IPD, do both markers land in the clear zone?"),
-            frames = listOf(custom(l("中心单点", "Center dot"), "vr.ipd")),
+            purpose = l("注视 PICO 视场中央的点并调整瞳距。左眼的左标记和右眼的右标记是否都清晰？", "Fixate on the central dot in the PICO view and adjust IPD. Are the left eye’s left mark and the right eye’s right mark both sharp?"),
+            frames = listOf(FrameSpec.Stereo(l("中心点与单眼标记", "Center dot and eye markers"), Argb.BLACK, Argb.BLACK, StereoPattern.IPD_MARKERS)),
         ),
 
         // ---------------------------------------------------------------- F. 汇总

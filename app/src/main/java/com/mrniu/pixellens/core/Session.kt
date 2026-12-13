@@ -46,7 +46,8 @@ data class SessionState(
         fun fullRun(): SessionState = SessionState(ids = CheckCatalog.runnable.map { it.id })
 
         /** 只走其中一项，从目录点进来时用。 */
-        fun single(checkId: String): SessionState = SessionState(ids = listOf(checkId))
+        fun single(checkId: String, results: List<CheckResult> = emptyList()): SessionState =
+            SessionState(ids = listOf(checkId), results = results)
 
         /** 只走某一个分组。 */
         fun group(group: CheckGroup): SessionState =
@@ -86,28 +87,42 @@ fun SessionState.skip(nowMillis: Long = 0L): SessionState =
     if (finished || current == null) this else finishCurrent(Verdict.SKIPPED, nowMillis)
 
 /** 中途退出整个运行。已经结束的检测项保留，当前项记跳过，剩余项不再记录。 */
-fun SessionState.quit(nowMillis: Long = 0L): SessionState {
+fun SessionState.quit(nowMillis: Long = 0L, reason: ExitReason = ExitReason.EARLY_EXIT): SessionState {
     if (finished) return this
-    val spec = current ?: return copy(finished = true)
-    return copy(
-        results = results + CheckResult(spec.id, Verdict.SKIPPED, note = "中途退出", timestampMillis = nowMillis),
-        finished = true,
-    )
+    return finishCurrent(Verdict.SKIPPED, nowMillis, reason)
 }
 
-/** 从头再来一次，范围不变。 */
+/** 重测单项只清除这一项；整轮或分组重测从空报告开始。 */
 fun SessionState.restart(): SessionState =
-    SessionState(ids = ids)
-
-private fun SessionState.finishCurrent(verdict: Verdict, nowMillis: Long): SessionState {
-    val spec = current ?: return copy(finished = true)
-    val note = when {
-        verdict == Verdict.FAIL -> "${markedFrames.size} 帧标记异常"
-        else -> ""
+    if (ids.size == 1) {
+        SessionState.single(ids.single(), results.filterNot { it.checkId == ids.single() })
+    } else {
+        SessionState(ids = ids)
     }
-    val recorded = results + CheckResult(spec.id, verdict, note, nowMillis)
+
+/** 修改已记录项的备注，保留原来的检测时间与结论。 */
+fun SessionState.withNote(checkId: String, note: String): SessionState {
+    val result = resultFor(checkId) ?: return this
+    if (result.note == note) return this
+    return copy(results = results.map { if (it.checkId == checkId) it.copy(note = note) else it })
+}
+
+private fun SessionState.finishCurrent(
+    verdict: Verdict,
+    nowMillis: Long,
+    exitReason: ExitReason? = null,
+): SessionState {
+    val spec = current ?: return copy(finished = true)
+    val result = CheckResult(
+        checkId = spec.id,
+        verdict = verdict,
+        timestampMillis = nowMillis,
+        markedFrames = markedFrames,
+        exitReason = exitReason,
+    )
+    val recorded = results.filterNot { it.checkId == spec.id } + result
     val nextIndex = checkIndex + 1
-    return if (nextIndex >= ids.size) {
+    return if (exitReason != null || nextIndex >= ids.size) {
         copy(results = recorded, finished = true)
     } else {
         copy(

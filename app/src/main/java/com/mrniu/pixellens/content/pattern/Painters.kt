@@ -3,18 +3,18 @@
 package com.mrniu.pixellens.content.pattern
 
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.Typeface
+import com.mrniu.pixellens.core.Argb
 import com.mrniu.pixellens.core.GradientAxis
 import com.mrniu.pixellens.core.PatternSpec
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * 把 [PatternSpec] 画成一张方形位图。
@@ -29,21 +29,20 @@ object Painters {
     /** 灰度阶梯上标注的百分比文字大小，相对整张图的比例。 */
     private const val LABEL_SCALE = 0.022f
 
-    fun render(spec: PatternSpec, sizePx: Int): Bitmap {
+    fun render(spec: PatternSpec.Static, sizePx: Int): Bitmap {
         require(sizePx > 0) { "位图边长必须大于 0：$sizePx" }
         return when (spec) {
             is PatternSpec.GraySteps -> graySteps(spec, sizePx)
             is PatternSpec.Gradient -> gradient(spec, sizePx)
+            PatternSpec.GrayRampComparison -> grayRampComparison(sizePx)
             is PatternSpec.Checker -> checker(spec, sizePx)
             is PatternSpec.Grid -> grid(spec, sizePx)
             is PatternSpec.Text -> text(spec, sizePx)
-            is PatternSpec.Star -> star(spec, sizePx)
+            is PatternSpec.ResolutionTargets -> resolutionTargets(spec, sizePx)
+            is PatternSpec.GammaMatch -> gammaMatch(spec, sizePx)
             is PatternSpec.Blocks -> blocks(spec, sizePx)
             is PatternSpec.Border -> border(spec, sizePx)
-            is PatternSpec.MovingBlock -> movingBlock(spec, sizePx, progress = 0f)
-            is PatternSpec.ScrollingText -> scrollingText(spec, sizePx, progress = 0f)
             is PatternSpec.LocalDimming -> localDimming(spec, sizePx)
-            is PatternSpec.RefreshProbe -> refreshProbe(spec, sizePx)
         }
     }
 
@@ -62,16 +61,19 @@ object Painters {
         val count = spec.levels.size
         if (count == 0) return bitmap
 
+        // 检测面宽于可见视场，把完整阶梯放在中间半幅，两端的灰度延伸到纹理边缘。
+        val inset = sizePx / 4
+        val bandWidth = (sizePx - 2 * inset).toFloat() / count
         val paint = fillPaint(Color.WHITE)
         for (index in 0 until count) {
-            val left = index * sizePx / count
-            val right = (index + 1) * sizePx / count
+            val left = if (index == 0) 0f else inset + index * bandWidth
+            val right = if (index == count - 1) sizePx.toFloat() else inset + (index + 1) * bandWidth
             paint.color = android.graphics.Color.rgb(
                 spec.levels[index],
                 spec.levels[index],
                 spec.levels[index],
             )
-            canvas.drawRect(left.toFloat(), 0f, right.toFloat(), sizePx.toFloat(), paint)
+            canvas.drawRect(left, 0f, right, sizePx.toFloat(), paint)
         }
 
         if (spec.showLabels) {
@@ -79,15 +81,37 @@ object Painters {
                 textSize = sizePx * LABEL_SCALE
                 textAlign = Paint.Align.CENTER
                 typeface = Typeface.MONOSPACE
+                textSize *= minOf(1f, bandWidth * 0.9f / measureText("100%"))
             }
             for (index in 0 until count) {
-                val centerX = (index + 0.5f) * sizePx / count
+                val centerX = inset + (index + 0.5f) * bandWidth
                 val level = spec.levels[index]
                 labelPaint.color = if (level > 128) Color.BLACK else Color.WHITE
                 val percent = (level * 100 + 127) / 255
-                canvas.drawText("$percent%", centerX, sizePx * 0.965f, labelPaint)
+                canvas.drawText("$percent%", centerX, sizePx * 0.62f, labelPaint)
             }
         }
+        return bitmap
+    }
+
+    private fun grayRampComparison(sizePx: Int): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val paint = fillPaint(Color.BLACK)
+        // 检测面需要越过视场边缘。把两端放在可观察区域内，并向上下延伸端点颜色。
+        val rampTop = sizePx * 35 / 100
+        val rampHeight = sizePx * 30 / 100
+        fun drawRamp(left: Int, right: Int, levels: List<Int>) {
+            for ((index, gray) in levels.withIndex()) {
+                val top = if (index == 0) 0 else rampTop + index * rampHeight / levels.size
+                val bottom = if (index == levels.lastIndex) sizePx else rampTop + (index + 1) * rampHeight / levels.size
+                paint.color = Argb.gray(gray)
+                canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), paint)
+            }
+        }
+        val middle = sizePx / 2
+        drawRamp(0, middle, PatternSpec.GrayRampComparison.smoothLevels)
+        drawRamp(middle, sizePx, PatternSpec.GrayRampComparison.quantizedLevels)
         return bitmap
     }
 
@@ -141,17 +165,20 @@ object Painters {
     }
 
     private fun checker(spec: PatternSpec.Checker, sizePx: Int): Bitmap {
-        val cell = spec.cellPx.coerceAtLeast(1)
-        val pixels = IntArray(sizePx * sizePx)
-        var offset = 0
-        for (y in 0 until sizePx) {
-            val rowDark = (y / cell) % 2 == 1
-            for (x in 0 until sizePx) {
-                val dark = rowDark xor ((x / cell) % 2 == 1)
-                pixels[offset++] = if (dark) spec.darkArgb else spec.lightArgb
+        val cell = spec.cellPx.coerceAtLeast(1).toFloat()
+        val tile = Bitmap.createBitmap(
+            intArrayOf(spec.lightArgb, spec.darkArgb, spec.darkArgb, spec.lightArgb),
+            2, 2, Bitmap.Config.ARGB_8888,
+        )
+        val paint = fillPaint(Color.WHITE).apply {
+            isFilterBitmap = false
+            shader = BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).apply {
+                setLocalMatrix(Matrix().apply { setScale(cell, cell) })
             }
         }
-        return Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        return Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888).also {
+            Canvas(it).drawPaint(paint)
+        }
     }
 
     private fun grid(spec: PatternSpec.Grid, sizePx: Int): Bitmap {
@@ -163,12 +190,11 @@ object Painters {
             style = Paint.Style.STROKE
             isAntiAlias = false
         }
-        val spacing = spec.spacingPx.coerceAtLeast(1)
-        var offset = 0
-        while (offset <= sizePx) {
-            canvas.drawLine(offset.toFloat(), 0f, offset.toFloat(), sizePx.toFloat(), paint)
-            canvas.drawLine(0f, offset.toFloat(), sizePx.toFloat(), offset.toFloat(), paint)
-            offset += spacing
+        for (x in 0..sizePx step spec.spacingPx.coerceAtLeast(1)) {
+            canvas.drawLine(x.toFloat(), 0f, x.toFloat(), sizePx.toFloat(), paint)
+        }
+        for (y in 0..sizePx step spec.rowSpacingPx.coerceAtLeast(1)) {
+            canvas.drawLine(0f, y.toFloat(), sizePx.toFloat(), y.toFloat(), paint)
         }
         if (spec.crosshair) {
             paint.strokeWidth = max(spec.linePx.toFloat(), sizePx * 0.004f)
@@ -193,26 +219,56 @@ object Painters {
         return bitmap
     }
 
-    private fun star(spec: PatternSpec.Star, sizePx: Int): Bitmap {
+    private fun resolutionTargets(spec: PatternSpec.ResolutionTargets, sizePx: Int): Bitmap {
         val bitmap = empty(sizePx, spec.backgroundArgb)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = spec.foregroundArgb
-            strokeWidth = max(1f, sizePx / 512f)
-            style = Paint.Style.STROKE
+        val paint = fillPaint(spec.foregroundArgb)
+        val radius = (sizePx / 24).coerceAtLeast(1)
+        val diameter = 2 * radius
+        val gridStep = (sizePx / 256).coerceAtLeast(1)
+        val sector = 360f / spec.spokes
+
+        fun drawTarget(cx: Int, cy: Int) {
+            val top = (cy - radius).toFloat()
+            val bottom = (cy + radius).toFloat()
+            val starRight = (cx - gridStep).toFloat()
+            for (spoke in 0 until spec.spokes) {
+                canvas.drawArc(starRight - diameter, top, starRight, bottom, spoke * sector, sector / 2f, true, paint)
+            }
+            val gridLeft = (cx + gridStep).toFloat()
+            for (offset in 0 until diameter step gridStep) {
+                canvas.drawRect(gridLeft + offset, top, gridLeft + offset + 1f, bottom, paint)
+                canvas.drawRect(gridLeft, top + offset, gridLeft + diameter, top + offset + 1f, paint)
+            }
         }
-        val center = sizePx / 2f
-        val radius = sizePx * 0.46f
-        val spokes = spec.spokes.coerceAtLeast(3)
-        for (index in 0 until spokes) {
-            val angle = index * 2.0 * Math.PI / spokes
-            canvas.drawLine(
-                center,
-                center,
-                center + (cos(angle) * radius).toFloat(),
-                center + (sin(angle) * radius).toFloat(),
-                paint,
-            )
+        drawTarget(sizePx / 2, sizePx / 2)
+        // 横、纵视场不同。沿用同一个方形纹理比例时，角落两组会跑到可见范围之外。
+        val nearX = sizePx / 3
+        val nearY = sizePx * 38 / 100
+        drawTarget(nearX, nearY)
+        drawTarget(sizePx - nearX, nearY)
+        drawTarget(nearX, sizePx - nearY)
+        drawTarget(sizePx - nearX, sizePx - nearY)
+        return bitmap
+    }
+
+    private fun gammaMatch(spec: PatternSpec.GammaMatch, sizePx: Int): Bitmap {
+        val bitmap = empty(sizePx, Color.BLACK)
+        val canvas = Canvas(bitmap)
+        val paint = fillPaint(Color.WHITE)
+        val stripe = (sizePx / 1024).coerceAtLeast(1)
+        for (y in 0 until sizePx step 2 * stripe) {
+            canvas.drawRect(0f, y.toFloat(), sizePx.toFloat(), (y + stripe).toFloat(), paint)
+        }
+        val columns = 5
+        val pitch = sizePx / 8f
+        val side = pitch * 0.65f
+        val rows = (spec.levels.size + columns - 1) / columns
+        spec.levels.forEachIndexed { index, percent ->
+            val cx = sizePx / 2f + (index % columns - (columns - 1) / 2f) * pitch
+            val cy = sizePx / 2f + (index / columns - (rows - 1) / 2f) * pitch
+            paint.color = Argb.grayPercent(percent)
+            canvas.drawRect(cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2, paint)
         }
         return bitmap
     }
@@ -258,16 +314,6 @@ object Painters {
         return bitmap
     }
 
-    /** 动态探针的静态帧：只在没有逐帧重绘的路径上用到，画白条在左端。 */
-    private fun refreshProbe(spec: PatternSpec.RefreshProbe, sizePx: Int): Bitmap {
-        val bitmap = empty(sizePx, spec.backgroundArgb)
-        val canvas = Canvas(bitmap)
-        val paint = fillPaint(spec.barArgb)
-        val width = spec.barPx.coerceIn(1, sizePx).toFloat()
-        canvas.drawRect(0f, 0f, width, sizePx.toFloat(), paint)
-        return bitmap
-    }
-
     private fun border(spec: PatternSpec.Border, sizePx: Int): Bitmap {
         val bitmap = empty(sizePx, spec.backgroundArgb)
         val canvas = Canvas(bitmap)
@@ -280,39 +326,19 @@ object Painters {
         }
         val inset = thickness / 2f
         canvas.drawRect(inset, inset, sizePx - inset, sizePx - inset, paint)
-        return bitmap
-    }
-
-    /**
-     * 动画帧的静态版本：只画起点。
-     *
-     * 真正的动画由 `AnimatedPatternView` 在主线程按时间重画；这里保证位图本身也是可用的，
-     * 方便截图和测试。
-     */
-    private fun movingBlock(spec: PatternSpec.MovingBlock, sizePx: Int, progress: Float): Bitmap {
-        val bitmap = empty(sizePx, spec.backgroundArgb)
-        val canvas = Canvas(bitmap)
-        val paint = fillPaint(spec.blockArgb)
-        val block = spec.blockPx.coerceIn(1, sizePx)
-        val x = (sizePx - block) * progress.coerceIn(0f, 1f)
-        val y = (sizePx - block) / 2f
-        canvas.drawRect(x, y, x + block, y + block, paint)
-        return bitmap
-    }
-
-    private fun scrollingText(spec: PatternSpec.ScrollingText, sizePx: Int, progress: Float): Bitmap {
-        val bitmap = empty(sizePx, spec.backgroundArgb)
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = spec.foregroundArgb
-            textSize = spec.sizePx.toFloat()
-            textAlign = Paint.Align.LEFT
-            typeface = Typeface.MONOSPACE
+        if (spec.cornerMarkers) {
+            // 检测面大于视场，角标向内留出距离，便于与最外侧的一纹素边框分别观察。
+            val marginX = sizePx * 0.25f
+            val marginY = sizePx * 0.35f
+            val arm = sizePx * 0.035f
+            paint.strokeWidth = max(2f, sizePx / 256f)
+            for (x in listOf(marginX, sizePx - marginX)) {
+                for (y in listOf(marginY, sizePx - marginY)) {
+                    canvas.drawLine(x, y, if (x == marginX) x + arm else x - arm, y, paint)
+                    canvas.drawLine(x, y, x, if (y == marginY) y + arm else y - arm, paint)
+                }
+            }
         }
-        val width = paint.measureText(spec.content)
-        val x = sizePx - (sizePx + width) * progress.coerceIn(0f, 1f)
-        val baseline = sizePx / 2f - (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2f
-        canvas.drawText(spec.content, x, baseline, paint)
         return bitmap
     }
 

@@ -44,6 +44,44 @@ internal class ThumbstickStepper(
     }
 }
 
+internal class ControllerInput {
+    private val leftStick = ThumbstickStepper()
+    private val rightStick = ThumbstickStepper()
+    private var lastA = false
+    private var lastB = false
+    private var lastX = false
+    private var lastY = false
+
+    fun onSample(
+        leftStickX: Float = 0f,
+        rightStickX: Float = 0f,
+        a: Boolean = false,
+        b: Boolean = false,
+        x: Boolean = false,
+        y: Boolean = false,
+    ): List<NavCommand> {
+        // 即使另一输入优先，也要消耗这次按下或横推，避免下一次采样补发。
+        val leftStep = leftStick.onStick(leftStickX)
+        val rightStep = rightStick.onStick(rightStickX)
+        val back = (b && !lastB) || (y && !lastY)
+        val mark = x && !lastX
+        val next = a && !lastA
+        lastA = a
+        lastB = b
+        lastX = x
+        lastY = y
+
+        if (back) return listOf(NavCommand.Back)
+        val step = if (next) NavCommand.Next else leftStep ?: rightStep
+        return when {
+            mark && step != null -> listOf(NavCommand.Mark, step)
+            mark -> listOf(NavCommand.Mark)
+            step != null -> listOf(step)
+            else -> emptyList()
+        }
+    }
+}
+
 /**
  * 手柄快捷键。
  *
@@ -52,39 +90,26 @@ internal class ThumbstickStepper(
  * Stage 运行时会吞掉 `KEYCODE_BACK`（实测到不了 Activity 的 `OnBackInvokedCallback`），
  * 所以 `B` / `Y` 这里直接读按键状态，而不是等系统转成返回事件。
  *
- * 回调在数据线程上，统一转成 [NavCommand] 再回到主线程消费。
+ * 回调在数据线程上。同一次采样的命令一起入队，主线程按列表顺序消费。
  */
 @Composable
-internal fun rememberControllerCommands(): SharedFlow<NavCommand> {
-    val commands = remember { MutableSharedFlow<NavCommand>(extraBufferCapacity = 16) }
+internal fun rememberControllerCommands(): SharedFlow<List<NavCommand>> {
+    val commands = remember { MutableSharedFlow<List<NavCommand>>(extraBufferCapacity = 16) }
 
     DisposableEffect(Unit) {
         val provider = ControllerTrackingProvider()
         provider.start()
-        val leftStick = ThumbstickStepper()
-        val rightStick = ThumbstickStepper()
-        var lastA = false
-        var lastX = false
-        var lastB = false
-        var lastY = false
+        val input = ControllerInput()
         val listener = ControllerTrackingProvider.ControllerActionListener { action ->
-            // 两只手柄都更新状态：只用一只时，另一只的「已回中」不会把状态卡死。
-            val stick = leftStick.onStick(action.left.thumbstickValue.x)
-                ?: rightStick.onStick(action.right.thumbstickValue.x)
-            stick?.let { commands.tryEmit(it) }
-
-            val a = action.right.aButtonPressed
-            val b = action.right.bButtonPressed
-            val x = action.left.xButtonPressed
-            val y = action.left.yButtonPressed
-            // 只在按下的那一帧发事件，避免按住时连续翻帧或连退好几级。
-            if (a && !lastA) commands.tryEmit(NavCommand.Next)
-            if (x && !lastX) commands.tryEmit(NavCommand.Mark)
-            if ((b && !lastB) || (y && !lastY)) commands.tryEmit(NavCommand.Back)
-            lastA = a
-            lastB = b
-            lastX = x
-            lastY = y
+            val batch = input.onSample(
+                leftStickX = action.left.thumbstickValue.x,
+                rightStickX = action.right.thumbstickValue.x,
+                a = action.right.aButtonPressed,
+                b = action.right.bButtonPressed,
+                x = action.left.xButtonPressed,
+                y = action.left.yButtonPressed,
+            )
+            if (batch.isNotEmpty()) commands.tryEmit(batch)
         }
         provider.addControllerActionListener(listener)
         onDispose {

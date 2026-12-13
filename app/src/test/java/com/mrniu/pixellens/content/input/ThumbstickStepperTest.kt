@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-/** 摇杆翻帧的边界：一次推到底只翻一帧，回中后才能再翻。 */
+/** 摇杆翻帧边界与同次采样的组合输入。 */
 class ThumbstickStepperTest {
 
     @Test
@@ -45,5 +45,48 @@ class ThumbstickStepperTest {
             assertNull(stepper.onStick(-0.6f))
         }
         assertNull(stepper.onStick(Float.NaN))
+    }
+
+    @Test
+    fun `同时按 A 和 X 先标记再推进且按住不重复`() {
+        val input = ControllerInput()
+        val markAndNext = listOf(NavCommand.Mark, NavCommand.Next)
+        assertEquals(markAndNext, input.onSample(a = true, x = true))
+        assertEquals(emptyList(), input.onSample(a = true, x = true))
+        assertEquals(emptyList(), input.onSample())
+        assertEquals(markAndNext, input.onSample(leftStickX = -1f, a = true, x = true))
+    }
+
+    @Test
+    fun `返回独占采样且松开返回后不会补发其他输入`() {
+        for ((b, y) in listOf(true to false, false to true, true to true)) {
+            val input = ControllerInput()
+            assertEquals(
+                listOf(NavCommand.Back),
+                input.onSample(leftStickX = 1f, rightStickX = 1f, a = true, b = b, x = true, y = y),
+            )
+            assertEquals(emptyList(), input.onSample(leftStickX = 1f, rightStickX = 1f, a = true, x = true))
+        }
+    }
+
+    @Test
+    fun `双摇杆同推只翻一帧且各自回中后可再次触发`() {
+        val input = ControllerInput()
+        assertEquals(listOf(NavCommand.Next), input.onSample(leftStickX = 1f, rightStickX = 1f))
+        assertEquals(emptyList(), input.onSample(leftStickX = 1f, rightStickX = 1f))
+        assertEquals(emptyList(), input.onSample(leftStickX = 1f))
+        assertEquals(listOf(NavCommand.Previous), input.onSample(rightStickX = -1f))
+        assertEquals(listOf(NavCommand.Next), input.onSample(leftStickX = 1f))
+        assertEquals(listOf(NavCommand.Previous), input.onSample(leftStickX = 1f, rightStickX = -1f))
+    }
+
+    @Test
+    fun `双摇杆反向同推先标记再按左摇杆翻帧`() {
+        val input = ControllerInput()
+        assertEquals(
+            listOf(NavCommand.Mark, NavCommand.Previous),
+            input.onSample(leftStickX = -1f, rightStickX = 1f, x = true),
+        )
+        assertEquals(emptyList(), input.onSample(leftStickX = -1f, rightStickX = 1f))
     }
 }

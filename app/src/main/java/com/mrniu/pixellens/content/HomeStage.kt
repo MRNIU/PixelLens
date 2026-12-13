@@ -5,7 +5,8 @@ package com.mrniu.pixellens.content
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.graphics.Bitmap
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -22,8 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.State
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,20 +45,22 @@ import com.mrniu.pixellens.content.i18n.LocalStrings
 import com.mrniu.pixellens.content.i18n.Strings
 import com.mrniu.pixellens.content.i18n.systemLanguage
 import com.mrniu.pixellens.content.input.rememberControllerCommands
+import com.mrniu.pixellens.content.pattern.StereoFrameSource
 import com.mrniu.pixellens.content.pattern.FrameSource
 import com.mrniu.pixellens.content.pattern.FullFieldPlane
 import com.mrniu.pixellens.core.Argb
 import com.mrniu.pixellens.core.FrameSpec
 import com.mrniu.pixellens.core.NavCommand
 import com.mrniu.pixellens.core.PatternSpec
+import com.mrniu.pixellens.core.StereoPattern
 import com.mrniu.pixellens.platform.BackDispatch
 import com.pico.spatial.core.ecs.AnchorComponent
 import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.anchor.AnchorTarget
+import com.pico.spatial.core.ecs.resource.ResourceLoadingException
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
-import com.pico.spatial.tracking.hmd.HMDTrackingData
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.design.stereoImage.StereoImage
@@ -65,6 +71,8 @@ import com.pico.spatial.ui.foundation.content.panelSize
 import com.pico.spatial.ui.platform.LengthUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -133,7 +141,8 @@ fun HomeStage() {
 
 @Composable
 private fun StageContent() {
-    val app = remember { AppState() }
+    val context = LocalContext.current
+    val app = remember(context) { AppState { context.findActivity()?.finish() } }
     val controllerCommands = rememberControllerCommands()
 
     // 面板尺寸直接用 dp，而不是从米换算：换算出来的 dp 和面板自己的像素密度对不上，
@@ -154,20 +163,32 @@ private fun StageContent() {
             Page.REPORT -> ReportPage(app)
         }
     }
-    val stereoImage = remember { mutableStateOf<ImageBitmap?>(null) }
-    val stereoPanel = attachmentPanelComponent(size = overlayMetricSize) { StereoTile(stereoImage) }
+    var maskImage by remember { mutableStateOf<PanelFrame<ImageBitmap>?>(null) }
+    val stereoPanel = attachmentPanelComponent(size = overlayMetricSize) {
+        maskImage?.let { StereoFrameView(it, app, Modifier.fillMaxSize()) }
+    }
+    var targetImage by remember { mutableStateOf<PanelFrame<ImageBitmap>?>(null) }
+    // 保持小目标面板自身为正方形，避免大面板裁切或拉伸时移动了左右眼的注视中心。
+    val targetPanel = attachmentPanelComponent(size = panelSize(512.dp, 512.dp)) {
+        targetImage?.let { StereoFrameView(it, app, Modifier.fillMaxSize()) }
+    }
+    var dynamicFrame by remember { mutableStateOf<PanelFrame<FrameSpec.Pattern>?>(null) }
     val dynamicPanel = attachmentPanelComponent(size = dynamicPanelSize) {
-        DynamicOverlay(app)
+        dynamicFrame?.let { submitted ->
+            DynamicOverlay(submitted.content)
+            SideEffect { app.frameSubmitted(submitted.generation) }
+        }
     }
 
     val panelRoot = remember { Tracked<Entity>() }
     val stereoAnchor = remember { Tracked<AnchorEntity>() }
+    val targetAnchor = remember { Tracked<AnchorEntity>() }
     val dynamicAnchor = remember { Tracked<AnchorEntity>() }
-    val planeReady = remember { mutableStateOf(false) }
+    var plane by remember { mutableStateOf<FullFieldPlane?>(null) }
 
     // 手柄命令回到主线程消费，和按钮走同一个入口。
     LaunchedEffect(controllerCommands) {
-        controllerCommands.collect { app.apply(it) }
+        controllerCommands.collect { sample -> sample.forEach(app::apply) }
     }
 
     // 控制条自动收起。
@@ -180,86 +201,93 @@ private fun StageContent() {
 
     // 低头唤出控制条：不需要手柄，也不需要任何权限。
     val hmd = remember { HMDTrackingProvider() }
-    var hmdData by remember { mutableStateOf<HMDTrackingData?>(null) }
     DisposableEffect(hmd) {
         hmd.start()
         onDispose { hmd.stop() }
     }
     LaunchedEffect(hmd) {
-        hmd.dataFlow.collect { hmdData = it }
-    }
-    LaunchedEffect(hmdData) {
-        val rotation = hmdData?.hmdPose?.rotation ?: return@LaunchedEffect
-        // 旋转 (0,0,-1) 后的 Y 分量：2(wx - yz)，-1 是正下方。
-        app.onHeadForward(2f * (rotation.w * rotation.x - rotation.y * rotation.z))
+        hmd.dataFlow.collect { data ->
+            val rotation = data.hmdPose.rotation
+            app.onHeadForward(2f * (rotation.w * rotation.x - rotation.y * rotation.z))
+        }
     }
 
-    // 系统返回（手柄 B/Y）：检测中退回目录，报告页回目录，目录页再按才退出应用。
-    val context = LocalContext.current
-    DisposableEffect(context) {
-        val activity = context.findActivity()
-        BackDispatch.install {
-            if (app.page == Page.HOME) activity?.finish() else app.apply(NavCommand.Back)
-        }
+    DisposableEffect(app) {
+        BackDispatch.install { app.apply(NavCommand.Back) }
         onDispose { BackDispatch.clear() }
     }
 
-    // 无操作保护：静态画面停留过久会留下残影，到点就停止检测、退回目录，再闲就退出。
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(500)
-            val idle = System.currentTimeMillis() - app.lastInputMillis
-            if (idle >= IDLE_TIMEOUT_MILLIS && !app.onIdleTimeout()) {
-                context.findActivity()?.finish()
-            }
+    LaunchedEffect(app) {
+        // 滚动期间连续收到输入，只在原定的到期点重新计算剩余时间。
+        while (isActive) {
+            val remaining = app.lastInputMillis + IDLE_TIMEOUT_MILLIS - SystemClock.elapsedRealtime()
+            if (remaining > 0L) delay(remaining) else app.onIdleTimeout()
         }
     }
 
-    // 双目画面和动态画面互斥，同一时刻只启用其中一组覆盖层。
-    val frame = app.session.frame
-    val stereoOn = app.page == Page.CHECK && frame is FrameSpec.Stereo
-    val dynamicOn = app.page == Page.CHECK && isDynamic(frame)
-
-    LaunchedEffect(stereoOn, dynamicOn) {
-        stereoAnchor.value?.enabled = stereoOn
-        dynamicAnchor.value?.enabled = dynamicOn
-    }
-
-    // 拼接的每块面板都读同一张双目位图，所以只在帧变化时生成一次。
-    LaunchedEffect(app.page, frame) {
-        stereoImage.value = if (app.page == Page.CHECK && frame is FrameSpec.Stereo) {
-            withContext(Dispatchers.Default) {
-                stereoBitmap(frame.leftArgb, frame.rightArgb).asImageBitmap()
+    val generation = app.frameGeneration
+    LaunchedEffect(plane, app.page, generation) {
+        val surface = plane ?: return@LaunchedEffect
+        val stereo = stereoAnchor.value ?: return@LaunchedEffect
+        val dynamic = dynamicAnchor.value ?: return@LaunchedEffect
+        val target = targetAnchor.value ?: return@LaunchedEffect
+        val frame = app.session.frame.takeIf { app.page == Page.CHECK }
+        val maskOn = frame is FrameSpec.Stereo && frame.pattern == StereoPattern.SOLID
+        val targetOn = frame is FrameSpec.Stereo && !maskOn
+        val dynamicOn = frame is FrameSpec.Pattern && frame.spec is PatternSpec.Dynamic
+        try {
+            when {
+                frame == null -> surface.setColor(Argb.BLACK)
+                frame is FrameSpec.Solid -> surface.setColor(frame.argb)
+                frame is FrameSpec.Stereo -> {
+                    val image = withContext(Dispatchers.Default) { StereoFrameSource.render(frame).asImageBitmap() }
+                    if (app.frameGeneration != generation) return@LaunchedEffect
+                    surface.setColor(Argb.BLACK)
+                    val submitted = PanelFrame(generation, image)
+                    if (maskOn) maskImage = submitted else targetImage = submitted
+                }
+                frame is FrameSpec.Pattern && frame.spec is PatternSpec.Dynamic -> {
+                    surface.setColor(frame.spec.backgroundArgb)
+                    dynamicFrame = PanelFrame(generation, frame)
+                }
+                else -> {
+                    val raster = withContext(Dispatchers.Default) { FrameSource.raster(frame) } ?: return@LaunchedEffect
+                    try {
+                        if (app.frameGeneration != generation) return@LaunchedEffect
+                        surface.setBitmap(raster.bitmap, raster.nearest)
+                    } finally {
+                        raster.bitmap.recycle()
+                    }
+                }
             }
-        } else {
-            null
-        }
-    }
-
-    // 页面或帧变化时把内容送到检测面。渲染在位图线程完成，主线程只做资源替换。
-    LaunchedEffect(app.page, app.session.checkIndex, app.session.frameIndex, planeReady.value) {
-        val plane = app.plane ?: return@LaunchedEffect
-        val frame = app.session.frame
-        if (app.page != Page.CHECK || frame == null || frame is FrameSpec.Stereo) {
-            plane.setColor(Argb.BLACK)
+        } catch (failure: ResourceLoadingException) {
+            Log.e("PixelLens", "Could not submit frame of ${app.session.currentId}", failure)
+            surface.root.enabled = false
+            stereo.enabled = false
+            dynamic.enabled = false
+            target.enabled = false
+            app.onFrameFailure(generation)
             return@LaunchedEffect
         }
-        val raster = withContext(Dispatchers.Default) { FrameSource.raster(frame) }
-        if (raster != null) plane.setBitmap(raster.bitmap, raster.nearest)
+        // 新内容准备好后才切覆盖层，逐眼交替时不插入一帧双黑。
+        surface.root.enabled = true
+        stereo.enabled = maskOn
+        dynamic.enabled = dynamicOn
+        target.enabled = targetOn
+        if (!maskOn) maskImage = null
+        if (!targetOn) targetImage = null
+        if (!dynamicOn) dynamicFrame = null
+        if (frame != null && !maskOn && !targetOn && !dynamicOn) {
+            withFrameNanos { app.frameSubmitted(generation) }
+        }
     }
 
     SpatialView(modifier = Modifier.fillMaxSize()) { content, _ ->
-        val plane = FullFieldPlane.create()
-        content.addEntity(plane.root)
-        app.plane = plane
-        planeReady.value = true
+        val surface = FullFieldPlane.create()
+        content.addEntity(surface.root)
 
         panelRoot.value = cameraAnchor(PANEL_DISTANCE_METERS).apply {
-            addChild(
-                Entity().apply {
-                    components.set(panelContent)
-                },
-            )
+            components.set(panelContent)
         }.also { content.addEntity(it) }
 
         // 覆盖层面板直接挂在锚定实体上，和 FullFieldPlane 一样：子节点拿不到锚定的运行时变换。
@@ -268,22 +296,38 @@ private fun StageContent() {
             enabled = false
         }.also { content.addEntity(it) }
 
+        targetAnchor.value = cameraAnchor(OVERLAY_DISTANCE_METERS).apply {
+            components.set(targetPanel)
+            enabled = false
+        }.also { content.addEntity(it) }
+
         dynamicAnchor.value = cameraAnchor(OVERLAY_DISTANCE_METERS).apply {
             components.set(dynamicPanel)
             enabled = false
         }.also { content.addEntity(it) }
+        plane = surface
     }
 
     DisposableEffect(Unit) {
         onDispose {
             // FullFieldPlane 拥有自己的纹理和材质，必须显式释放。
-            app.plane?.destroy()
-            app.plane = null
+            plane?.destroy()
             panelRoot.value?.destroy()
             stereoAnchor.value?.destroy()
+            targetAnchor.value?.destroy()
             dynamicAnchor.value?.destroy()
         }
     }
+}
+
+/** 列表实际移动才算一次浏览操作，进入页面和静止阅读不会续期。 */
+@Composable
+internal fun Modifier.scrollPage(app: AppState): Modifier {
+    val scroll = rememberScrollState()
+    LaunchedEffect(app, scroll) {
+        snapshotFlow { scroll.value }.drop(1).collect { app.apply(NavCommand.ScrollList) }
+    }
+    return verticalScroll(scroll)
 }
 
 /**
@@ -333,59 +377,24 @@ private const val REFRESH_PROBE_REFERENCE_PX = 2048f
 /** 刷新率探针的统计窗口，约一秒半的帧数。 */
 private const val PROBE_WINDOW_FRAMES = 90
 
-/**
- * 需要逐帧重绘的图案：方块扫过、文字滚动、刷新率探针。
- * 它们用 Compose 面板按帧重绘，而不是每次换一张纹理。
- */
-private fun isDynamic(frame: FrameSpec?): Boolean =
-    frame is FrameSpec.Pattern &&
-        (
-            frame.spec is PatternSpec.MovingBlock ||
-                frame.spec is PatternSpec.ScrollingText ||
-                frame.spec is PatternSpec.RefreshProbe
-            )
+/** 只有消费这代内容的 attachment 面板能确认其 Compose 提交。 */
+private data class PanelFrame<T>(val generation: Long, val content: T)
 
-/** 双目画面的一块拼接面板：整张位图左右并排铺满，左右眼各取一半。 */
 @Composable
-private fun StereoTile(image: State<ImageBitmap?>) {
-    val bitmap = image.value ?: return
-    StereoImage(
-        bitmap = bitmap,
-        textureLayout = TextureLayout.SideBySide,
-        modifier = Modifier.fillMaxSize(),
-    )
+private fun StereoFrameView(frame: PanelFrame<ImageBitmap>, app: AppState, modifier: Modifier) {
+    StereoImage(bitmap = frame.content, textureLayout = TextureLayout.SideBySide, modifier = modifier)
+    SideEffect { app.frameSubmitted(frame.generation) }
 }
 
 /** 动态画面：逐帧重绘，不经过纹理链，避免每帧重建纹理资源。 */
 @Composable
-private fun DynamicOverlay(app: AppState) {
-    if (app.page != Page.CHECK) return
-    val frame = app.session.frame as? FrameSpec.Pattern ?: return
+private fun DynamicOverlay(frame: FrameSpec.Pattern) {
     when (val spec = frame.spec) {
-        is PatternSpec.MovingBlock -> MovingBlockView(spec, Modifier.fillMaxSize())
+        is PatternSpec.MovingBlock -> MovingBlockView(spec, frame.resolutionPx, Modifier.fillMaxSize())
         is PatternSpec.ScrollingText -> ScrollingTextView(spec, Modifier.fillMaxSize())
         is PatternSpec.RefreshProbe -> RefreshProbeView(spec, Modifier.fillMaxSize())
         else -> Unit
     }
-}
-
-/**
- * 左右并排的双目图：左半屏给左眼，右半屏给右眼。
- *
- * 必须画成一张足够大的位图。2×1 的位图放大到整块面板时会被线性插值成一片渐变，
- * 左右眼的纯色就变成了灰阶，检测结果不可信。
- */
-private fun stereoBitmap(leftArgb: Int, rightArgb: Int): Bitmap {
-    val width = 1024
-    val height = 512
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(bitmap)
-    val paint = android.graphics.Paint().apply { isAntiAlias = false }
-    paint.color = leftArgb
-    canvas.drawRect(0f, 0f, width / 2f, height.toFloat(), paint)
-    paint.color = rightArgb
-    canvas.drawRect(width / 2f, 0f, width.toFloat(), height.toFloat(), paint)
-    return bitmap
 }
 
 /**
@@ -394,7 +403,7 @@ private fun stereoBitmap(leftArgb: Int, rightArgb: Int): Bitmap {
  * 用 `withFrameNanos` 自己算进度，而不是补间动画：这里要的是「稳定周期」，不是缓动曲线。
  */
 @Composable
-private fun MovingBlockView(spec: PatternSpec.MovingBlock, modifier: Modifier) {
+private fun MovingBlockView(spec: PatternSpec.MovingBlock, resolutionPx: Int, modifier: Modifier) {
     var progress by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(spec.periodMillis) {
         val period = spec.periodMillis * 1_000_000L
@@ -404,12 +413,12 @@ private fun MovingBlockView(spec: PatternSpec.MovingBlock, modifier: Modifier) {
         }
     }
     Canvas(modifier = modifier.background(Color(spec.backgroundArgb))) {
-        val blockWidth = size.width * 0.12f
+        val blockWidth = (size.width * spec.blockPx / resolutionPx).coerceAtMost(size.minDimension)
         val x = (size.width - blockWidth) * progress
         drawRect(
             color = Color(spec.blockArgb),
-            topLeft = Offset(x, 0f),
-            size = Size(blockWidth, size.height),
+            topLeft = Offset(x, (size.height - blockWidth) / 2f),
+            size = Size(blockWidth, blockWidth),
         )
     }
 }
@@ -461,7 +470,7 @@ private fun RefreshProbeView(spec: PatternSpec.RefreshProbe, modifier: Modifier)
             )
         }
         Text(
-            text = "%.1f Hz  ±%.2f ms".format(Locale.US, hertz, jitterMillis),
+            text = "App FPS %.1f   σ %.2f ms".format(Locale.US, hertz, jitterMillis),
             color = Color(0xFF808080),
             fontSize = 28.sp,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 24.dp),

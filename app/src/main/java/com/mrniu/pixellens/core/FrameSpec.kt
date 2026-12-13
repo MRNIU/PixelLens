@@ -48,17 +48,17 @@ sealed interface FrameSpec {
     ) : FrameSpec
 
     /**
-     * 左右眼各自看到不同颜色的全屏画面。
-     *
-     * 用 `StereoImage` 的 SideBySide 布局实现：左半张给左眼，右半张给右眼。
-     * 这是 VR 单眼检测的基础——同一块面板的两个显示区可以分别观察。
+     * SideBySide 面板中央有效区域内的双目帧。每眼有独立底色，可叠加逐眼标记。
      */
     data class Stereo(
         override val label: LocalizedText,
         val leftArgb: Int,
         val rightArgb: Int,
+        val pattern: StereoPattern = StereoPattern.SOLID,
     ) : FrameSpec
 }
+
+enum class StereoPattern { SOLID, FUSION_TARGET, IPD_MARKERS }
 
 /** 渐变方向。 */
 enum class GradientAxis {
@@ -74,11 +74,16 @@ enum class GradientAxis {
  * 再在主目录里引用。不需要改导航、输入或结果逻辑。
  */
 sealed interface PatternSpec {
+    sealed interface Static : PatternSpec
+    sealed interface Dynamic : PatternSpec {
+        val backgroundArgb: Int
+    }
+
     /** 竖向灰度阶梯。[levels] 是 0..255 的灰度值，[showLabels] 决定是否在每级下面标数值。 */
     data class GraySteps(
         val levels: List<Int>,
         val showLabels: Boolean = true,
-    ) : PatternSpec
+    ) : Static
 
     /** 线性渐变。[bands] 大于 0 时量化成这么多级，用来暴露色带。 */
     data class Gradient(
@@ -86,14 +91,20 @@ sealed interface PatternSpec {
         val toArgb: Int,
         val axis: GradientAxis,
         val bands: Int = 0,
-    ) : PatternSpec
+    ) : Static
+
+    /** 左右并排的 8-bit 灰度渐变，共用黑白端点以便对照。 */
+    object GrayRampComparison : Static {
+        val smoothLevels = (0..255).toList()
+        val quantizedLevels = (0 until 64).map { (it * 255 + 31) / 63 }
+    }
 
     /** 棋盘格，格子边长以纹素计。 */
     data class Checker(
         val cellPx: Int,
         val lightArgb: Int,
         val darkArgb: Int,
-    ) : PatternSpec
+    ) : Static
 
     /** 网格线。用于坏点定位、畸变和双眼对齐。 */
     data class Grid(
@@ -102,7 +113,8 @@ sealed interface PatternSpec {
         val lineArgb: Int,
         val backgroundArgb: Int,
         val crosshair: Boolean = false,
-    ) : PatternSpec
+        val rowSpacingPx: Int = spacingPx,
+    ) : Static
 
     /** 居中文字。 */
     data class Text(
@@ -110,46 +122,50 @@ sealed interface PatternSpec {
         val sizePx: Int,
         val foregroundArgb: Int,
         val backgroundArgb: Int,
-    ) : PatternSpec
+    ) : Static
 
-    /** 西门子星，用来判断解析力与边缘糊化。 */
-    data class Star(
+    /** 中央与四角各放一组相同的西门子星与细线网格。 */
+    data class ResolutionTargets(
         val spokes: Int,
         val foregroundArgb: Int,
         val backgroundArgb: Int,
-    ) : PatternSpec
+    ) : Static
 
-    /** 一排方块，用于伽马、黑位、白位、饱和度这类「哪个方块消失」的判断。 */
+    /** 在等宽黑白参考条纹上比较各档均匀灰块。 */
+    data class GammaMatch(val levels: List<Int>) : Static
+
+    /** 一排方块，用于黑位、白位、饱和度等判断。 */
     data class Blocks(
         val backgroundArgb: Int,
         val blockColors: List<Int>,
         val blockPx: Int,
         val gapPx: Int,
-    ) : PatternSpec
+    ) : Static
 
     /** 满幅边框，检查画面有没有被裁切。 */
     data class Border(
         val backgroundArgb: Int,
         val lineArgb: Int,
         val thicknessPx: Int,
-    ) : PatternSpec
+        val cornerMarkers: Boolean = false,
+    ) : Static
 
     /** 匀速移动的方块，用来观察拖影。[periodMillis] 走完一趟的时间。 */
     data class MovingBlock(
-        val backgroundArgb: Int,
+        override val backgroundArgb: Int,
         val blockArgb: Int,
         val blockPx: Int,
         val periodMillis: Int,
-    ) : PatternSpec
+    ) : Dynamic
 
     /** 横向滚动文字，用来观察运动中的可读性。 */
     data class ScrollingText(
         val content: String,
         val sizePx: Int,
         val foregroundArgb: Int,
-        val backgroundArgb: Int,
+        override val backgroundArgb: Int,
         val periodMillis: Int,
-    ) : PatternSpec
+    ) : Dynamic
 
     /**
      * 粗白块阵列：几行几列的白块压在黑底上。
@@ -162,7 +178,7 @@ sealed interface PatternSpec {
         val rows: Int,
         val blockArgb: Int,
         val backgroundArgb: Int,
-    ) : PatternSpec {
+    ) : Static {
         init {
             require(columns > 0) { "列数必须大于 0：$columns" }
             require(rows > 0) { "行数必须大于 0：$rows" }
@@ -170,18 +186,14 @@ sealed interface PatternSpec {
     }
 
     /**
-     * 刷新率与帧间隔抖动探针：白条按「每帧固定步长」移动，而不是按时间。
-     *
-     * 每帧固定步长意味着画面走位只取决于显示了多少帧：帧间隔均匀时白条匀速，
-     * 有一帧迟到或重复，白条就会顿一下或跳一下——这正好是用户能直接看到的现象。
-     * 面板上同时给出实测帧率与抖动。
+     * 白条在应用的每次动画帧回调中移动固定步长，统计值描述应用帧回调的间隔。
      */
     data class RefreshProbe(
-        val backgroundArgb: Int,
+        override val backgroundArgb: Int,
         val barArgb: Int,
         val barPx: Int,
         val stepPx: Int,
-    ) : PatternSpec {
+    ) : Dynamic {
         init {
             require(barPx > 0) { "白条宽度必须大于 0：$barPx" }
             require(stepPx > 0) { "每帧步长必须大于 0：$stepPx" }

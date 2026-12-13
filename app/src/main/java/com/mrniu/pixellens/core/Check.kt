@@ -13,17 +13,27 @@ enum class Verdict {
     SKIPPED,
 }
 
+enum class ExitReason {
+    EARLY_EXIT,
+    IDLE_TIMEOUT,
+    RENDER_FAILED,
+}
+
 /**
  * 一项检测的结果。
  *
  * @property checkId 检测编号，与 AGENTS.md 第 5 节目录一致，例如 PH-01。
  * @property verdict 用户给出的结论。
- * @property note 用户看到的异常，例如“右上角一颗常亮白点”；没有异常时为空。
+ * @property note 用户自己的观察，未填写时为空。
  * @property timestampMillis 结论产生的时刻，报告里用来还原检测顺序。
+ * @property markedFrames 用户标记的画面下标，从 0 开始。
+ * @property exitReason 提前结束整次运行的原因，正常完成或只跳过一项时为空。
  */
 data class CheckResult(
     val checkId: String,
     val verdict: Verdict,
     val note: String = "",
     val timestampMillis: Long = 0L,
+    val markedFrames: Set<Int> = emptySet(),
+    val exitReason: ExitReason? = null,
 )

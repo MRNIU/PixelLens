@@ -16,7 +16,9 @@ class CheckCatalogTest {
         // 目录顺序是给用户看的：先 PH，再 VR，最后汇总页。
         assertEquals("PH-01", ids.first())
         assertEquals("R-01", ids.last())
-        assertTrue(ids.indexOf("VR-01") > ids.indexOf("PH-24"))
+        val groups = CheckCatalog.all.map { it.group }
+        assertEquals(groups.sortedBy { it.ordinal }, groups)
+        assertEquals(CheckGroup.UNIFORMITY, CheckCatalog.find("PH-26")?.group)
     }
 
     @Test
@@ -69,5 +71,22 @@ class CheckCatalogTest {
                 assertEquals(0xFF, alpha, "${frame.label} 必须不透明")
             }
         }
+    }
+
+    @Test
+    fun `亮度阶梯逐帧给出全屏灰场`() {
+        val frames = CheckCatalog.find("PH-14")!!.frames
+        assertEquals((10..100 step 10).map(Argb::grayPercent), frames.map { (it as FrameSpec.Solid).argb })
+    }
+
+    @Test
+    fun `单眼白场同色且逐眼图案走双目帧`() {
+        val whites = CheckCatalog.find("VR-04")!!.frames.map { it as FrameSpec.Stereo }
+        assertEquals(listOf(Argb.WHITE to Argb.BLACK, Argb.BLACK to Argb.WHITE), whites.map { it.leftArgb to it.rightArgb })
+        assertTrue(whites.all { it.pattern == StereoPattern.SOLID })
+        val fusion = CheckCatalog.find("VR-10")!!.frames.single() as FrameSpec.Stereo
+        val ipd = CheckCatalog.find("VR-11")!!.frames.single() as FrameSpec.Stereo
+        assertEquals(StereoPattern.FUSION_TARGET, fusion.pattern)
+        assertEquals(StereoPattern.IPD_MARKERS, ipd.pattern)
     }
 }

@@ -10,6 +10,25 @@ import kotlin.test.assertFailsWith
 class PatternSpecTest {
 
     @Test
+    fun `色带对照在同一帧使用共享黑白端点的两组灰阶`() {
+        val frame = CheckCatalog.find("PH-10")!!.frames.single() as FrameSpec.Pattern
+        val ramps = frame.spec as PatternSpec.GrayRampComparison
+        assertEquals((0..255).toList(), ramps.smoothLevels)
+        assertEquals(64, ramps.quantizedLevels.size)
+        assertEquals(ramps.smoothLevels.first(), ramps.quantizedLevels.first())
+        assertEquals(ramps.smoothLevels.last(), ramps.quantizedLevels.last())
+        assertEquals(true, ramps.quantizedLevels.zipWithNext().all { (a, b) -> b - a in 4..5 })
+    }
+
+    @Test
+    fun `坏点网格按纹理尺寸分成十六列八行`() {
+        val frame = CheckCatalog.find("PH-02")!!.frames.filterIsInstance<FrameSpec.Pattern>().single()
+        val grid = frame.spec as PatternSpec.Grid
+        assertEquals(frame.resolutionPx, 16 * grid.spacingPx)
+        assertEquals(frame.resolutionPx, 8 * grid.rowSpacingPx)
+    }
+
+    @Test
     fun `白块阵列不接受空的列或行`() {
         assertFailsWith<IllegalArgumentException> {
             PatternSpec.LocalDimming(columns = 0, rows = 3, blockArgb = Argb.WHITE, backgroundArgb = Argb.BLACK)

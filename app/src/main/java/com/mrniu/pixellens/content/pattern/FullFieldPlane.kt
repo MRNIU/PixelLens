@@ -3,6 +3,7 @@
 package com.mrniu.pixellens.content.pattern
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import com.pico.spatial.core.ecs.AnchorComponent
 import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.ModelComponent
@@ -19,6 +20,7 @@ import com.pico.spatial.core.ecs.resource.TextureCreateOption
 import com.pico.spatial.core.ecs.resource.TextureMipmapMode
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
+import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 
@@ -46,22 +48,27 @@ private const val SCREEN_EDGE_METERS = 3.6f
  */
 internal class FullFieldPlane private constructor(
     val root: AnchorEntity,
-    private val material: UnlitMaterial,
+    private val solidMaterial: UnlitMaterial,
     private val mesh: MeshResource,
 ) {
     private var texture: TextureResource? = null
+    private var textureMaterial: UnlitMaterial? = null
 
     /**
      * 单色铺满。
      *
-     * 走 2×2 位图而不是 `setBaseColor`，是为了让「纯色」和「图案」共用一条纹理路径：
-     * 材质上的颜色和纹理相乘，混用会让纯色被上一帧的纹理污染。
+     * SDK 的纹理参数不能清空。切回独立的纯色材质，再释放上一幅图案。
      */
     fun setColor(argb: Int) {
-        val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(argb)
-        setBitmap(bitmap, nearest = true)
-        bitmap.recycle()
+        val color = Color4(Color.red(argb) / 255f, Color.green(argb) / 255f, Color.blue(argb) / 255f, 1f)
+        solidMaterial.setBaseColor(color)
+        if (textureMaterial != null) {
+            root.components.get<ModelComponent>()!!.materials[0] = solidMaterial
+            textureMaterial?.close()
+            textureMaterial = null
+            texture?.close()
+            texture = null
+        }
     }
 
     /**
@@ -75,14 +82,26 @@ internal class FullFieldPlane private constructor(
             // 检测图案不做 mipmap：1 px 棋盘一旦生成 mipmap 就会被平均成灰色。
             mipmapMode = TextureMipmapMode.NONE
         }
-        val created = TextureResource.create(bitmap, option)
         val sampler = MaterialTextureSampler().apply {
             magFilter = if (nearest) SamplerMagFilter.NEAREST else SamplerMagFilter.LINEAR
             minFilter = if (nearest) SamplerMinFilter.NEAREST else SamplerMinFilter.LINEAR
             sWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
             tWrapMode = SamplerWrapMode.CLAMP_TO_EDGE
         }
-        material.setBaseColorTextureParameter(MaterialTextureParameter(created, sampler))
+        val created = TextureResource.create(bitmap, option).apply { toGlobal() }
+        var newMaterial: UnlitMaterial? = null
+        try {
+            val material = textureMaterial ?: createMaterial().also { newMaterial = it }
+            material.setBaseColorTextureParameter(MaterialTextureParameter(created, sampler))
+            if (textureMaterial == null) {
+                root.components.get<ModelComponent>()!!.materials[0] = material
+                textureMaterial = material
+            }
+        } catch (failure: Exception) {
+            newMaterial?.close()
+            created.close()
+            throw failure
+        }
         // 新纹理已经挂上，再释放旧的，避免中间出现一帧没有纹理。
         texture?.close()
         texture = created
@@ -90,21 +109,24 @@ internal class FullFieldPlane private constructor(
 
     fun destroy() {
         root.destroy()
+        textureMaterial?.close()
         texture?.close()
         texture = null
-        material.close()
+        solidMaterial.close()
         mesh.close()
     }
 
     companion object {
+        private fun createMaterial() = UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+            // 解绑时 SDK 会释放局部资源。纯色材质还要再次使用，所有权留给检测面。
+            toGlobal()
+            setCullingMode(MaterialCullingMode.NONE)
+            setApplyToneMapping(false)
+        }
+
         fun create(): FullFieldPlane {
-            val mesh = MeshResource.createPlane(SCREEN_EDGE_METERS, SCREEN_EDGE_METERS, 0f)
-            val material = UnlitMaterial.create(BlendingMode.OPAQUE).apply {
-                // 双面渲染，避免朝向判断错误时整块消失。
-                setCullingMode(MaterialCullingMode.NONE)
-                // 屏测要求原样输出，不能经过色调映射压低高光。
-                setApplyToneMapping(false)
-            }
+            val mesh = MeshResource.createPlane(SCREEN_EDGE_METERS, SCREEN_EDGE_METERS, 0f).apply { toGlobal() }
+            val material = createMaterial().apply { setBaseColor(Color4(0f, 0f, 0f, 1f)) }
 
             val anchor = AnchorEntity(AnchorTarget.createCameraTarget())
             anchor.components.get<AnchorComponent>()?.apply {

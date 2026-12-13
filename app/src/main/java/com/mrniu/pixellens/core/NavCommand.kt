@@ -24,6 +24,13 @@ sealed interface NavCommand {
     /** 返回上一层。 */
     data object Back : NavCommand
 
+    data object Report : NavCommand
+
+    /** 用户在目录或报告中滚动了列表。 */
+    data object ScrollList : NavCommand
+
+    data class Note(val checkId: String, val note: String) : NavCommand
+
     /** 从头开始整轮检测。 */
     data object Restart : NavCommand
 

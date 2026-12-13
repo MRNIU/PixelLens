@@ -19,8 +19,6 @@ internal object CustomPainters {
     fun render(key: String, sizePx: Int): Bitmap = when (key) {
         "vr.chromatic" -> chromatic(sizePx)
         "vr.sweetSpot" -> sweetSpot(sizePx)
-        "vr.fusion" -> fusion(sizePx)
-        "vr.ipd" -> ipd(sizePx)
         else -> unknown(key, sizePx)
     }
 
@@ -55,14 +53,17 @@ internal object CustomPainters {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
 
+        // 沿用 PH-07 的观察位置，让四个方框和框内细字都落在可见视场内。
+        val nearX = size / 3f
+        val nearY = size * 0.38f
         val tiles = listOf(
             size * 0.5f to size * 0.5f,
-            size * 0.15f to size * 0.15f,
-            size * 0.85f to size * 0.15f,
-            size * 0.15f to size * 0.85f,
-            size * 0.85f to size * 0.85f,
+            nearX to nearY,
+            size - nearX to nearY,
+            nearX to size - nearY,
+            size - nearX to size - nearY,
         )
-        val box = size / 7f
+        val box = size / 30f
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = box * 0.42f
@@ -73,38 +74,6 @@ internal object CustomPainters {
             canvas.drawRect(cx - box, cy - box, cx + box, cy + box, paint.apply { style = Paint.Style.STROKE; strokeWidth = size / 400f })
             canvas.drawText("E", cx, cy + box * 0.15f, paint.apply { style = Paint.Style.FILL })
         }
-        return bitmap
-    }
-
-    /** 两个上下错位的框，任务是融合成一条连续的竖线。 */
-    private fun fusion(size: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-        val gap = size / 10f
-        val half = size / 2 - gap
-        // 左半：偏上；右半：偏下。融合正常时看起来是一条线。
-        canvas.drawRect(0f, size / 2f - half, size / 2f - gap, size / 2f + half, paint)
-        canvas.drawRect(size / 2f + gap, size / 2f - half * 0.94f, size / 2f + half, size / 2f + half * 1.06f, paint)
-        return bitmap
-    }
-
-    /** 中央一个十字，用于确认 IPD 调整后标记仍落在清晰区。 */
-    private fun ipd(size: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeWidth = size / 200f
-        }
-        val arm = size / 8f
-        canvas.drawLine(size / 2f - arm, size / 2f, size / 2f + arm, size / 2f, paint)
-        canvas.drawLine(size / 2f, size / 2f - arm, size / 2f, size / 2f + arm, paint)
-        canvas.drawCircle(size / 2f, size / 2f, arm * 0.45f, paint.apply { style = Paint.Style.STROKE })
         return bitmap
     }
 

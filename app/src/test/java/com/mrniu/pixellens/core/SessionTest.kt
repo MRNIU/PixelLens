@@ -28,17 +28,23 @@ class SessionTest {
     @Test
     fun `标记任一帧则该检测项为异常`() {
         var session = SessionState.single("PH-01")
-        session = session.mark()
-        repeat(session.frameCount) { session = session.advance() }
+        session = session.mark().mark().advance().advance().mark()
+        repeat(session.frameCount - session.frameIndex) { session = session.advance(100L) }
 
-        assertEquals(Verdict.FAIL, session.results.single().verdict)
-        assertTrue(session.results.single().note.contains("1 帧"))
+        val result = session.results.single()
+        assertEquals(Verdict.FAIL, result.verdict)
+        assertEquals(setOf(0, 2), result.markedFrames)
+        assertEquals(100L, result.timestampMillis)
+        assertEquals("", result.note)
+        assertNull(result.exitReason)
     }
 
     @Test
     fun `跳过记录为 SKIPPED 并结束`() {
-        val session = SessionState.single("PH-01").skip()
+        val session = SessionState.single("PH-01").mark().skip()
         assertEquals(Verdict.SKIPPED, session.results.single().verdict)
+        assertEquals(setOf(0), session.results.single().markedFrames)
+        assertNull(session.results.single().exitReason)
         assertTrue(session.finished)
     }
 
@@ -48,10 +54,55 @@ class SessionTest {
         repeat(session.frameCount) { session = session.advance() }
         assertEquals(1, session.results.size)
 
-        session = session.quit()
+        session = session.mark().quit(123L)
         assertTrue(session.finished)
         assertEquals(2, session.results.size)
         assertEquals(Verdict.SKIPPED, session.results.last().verdict)
+        assertEquals(ExitReason.EARLY_EXIT, session.results.last().exitReason)
+        assertEquals(setOf(0), session.results.last().markedFrames)
+        assertEquals("", session.results.last().note)
+    }
+
+    @Test
+    fun `单项完成替换旧结果并保留其他项的备注和时间`() {
+        val old = CheckResult("PH-02", Verdict.FAIL, "old", 10L, setOf(0))
+        val other = CheckResult("PH-01", Verdict.SKIPPED, "unfinished", 20L)
+        val session = SessionState.single(old.checkId, listOf(old, other))
+
+        assertEquals(old, session.resultFor(old.checkId))
+        var completed = session
+        repeat(session.frameCount) { completed = completed.advance(30L) }
+        assertEquals(
+            listOf(other, CheckResult(old.checkId, Verdict.PASS, timestampMillis = 30L)),
+            completed.results,
+        )
+        assertEquals(listOf(other.checkId, old.checkId), session.skip(30L).results.map { it.checkId })
+        val timedOut = session.mark().quit(30L, ExitReason.IDLE_TIMEOUT)
+        assertEquals(
+            listOf(other, CheckResult(old.checkId, Verdict.SKIPPED, "", 30L, setOf(0), ExitReason.IDLE_TIMEOUT)),
+            timedOut.results,
+        )
+    }
+
+    @Test
+    fun `单项重新开始仅清除本项整轮重新开始清空报告`() {
+        val other = CheckResult("PH-02", Verdict.PASS, "ok", 10L)
+        val finished = SessionState.single("PH-01", listOf(other)).advance().mark().skip(20L)
+        assertEquals(SessionState.single("PH-01", listOf(other)), finished.restart())
+
+        val full = SessionState.fullRun()
+        assertEquals(full, full.mark().skip(20L).restart())
+    }
+
+    @Test
+    fun `备注可编辑和清空只影响已有的对应结果`() {
+        val other = CheckResult("PH-02", Verdict.PASS, timestampMillis = 10L)
+        val session = SessionState.single("PH-01", listOf(other)).mark().quit(20L)
+        val result = session.results.last()
+        val edited = session.withNote(result.checkId, "右上角白点")
+        assertEquals(listOf(other, result.copy(note = "右上角白点")), edited.results)
+        assertEquals(session, edited.withNote(result.checkId, ""))
+        assertEquals(edited, edited.withNote("NO-SUCH", "missing"))
     }
 
     @Test

@@ -15,9 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,7 +80,7 @@ internal fun HomePage(app: AppState) {
                     onClick = { app.apply(NavCommand.StartAll) },
                     tone = PillTone.PRIMARY,
                 )
-                PillButton(text.report, { app.goReport() })
+                PillButton(text.report, { app.apply(NavCommand.Report) })
             }
         }
 
@@ -92,7 +90,7 @@ internal fun HomePage(app: AppState) {
         // 而不是让半行文字贴在面板边缘、看着像被裁掉。
         Box(modifier = Modifier.weight(1f)) {
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxSize().scrollPage(app),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 CheckGroup.entries

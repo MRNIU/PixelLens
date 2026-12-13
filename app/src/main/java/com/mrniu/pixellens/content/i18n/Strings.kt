@@ -5,6 +5,7 @@ package com.mrniu.pixellens.content.i18n
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
+import com.mrniu.pixellens.core.ExitReason
 
 /**
  * 界面文案。
@@ -42,6 +43,13 @@ internal interface Strings {
     // ---------------------------------------------------------------- 结果报告
     val reportTitle: String
     fun deviceLine(device: String, recorded: Int): String
+    fun displayMode(resolution: String, rate: String): String
+    fun recordedAt(time: String): String
+    fun flaggedFrames(frames: String): String
+    fun exitReason(reason: ExitReason): String
+    val unknown: String
+    val noteHint: String
+    val screenshotHint: String
     val pass: String
     val fail: String
     val skipped: String
@@ -82,6 +90,18 @@ private object Chinese : Strings {
 
     override val reportTitle = "检测报告"
     override fun deviceLine(device: String, recorded: Int) = "$device · $recorded 项已记录"
+    override fun displayMode(resolution: String, rate: String) =
+        "Android 默认显示器当前模式 · 分辨率 $resolution · 刷新率 $rate"
+    override fun recordedAt(time: String) = "记录时间 $time"
+    override fun flaggedFrames(frames: String) = "异常帧：$frames"
+    override fun exitReason(reason: ExitReason) = when (reason) {
+        ExitReason.EARLY_EXIT -> "检测中途退出"
+        ExitReason.IDLE_TIMEOUT -> "无操作超时退出"
+        ExitReason.RENDER_FAILED -> "检测画面加载失败，本项未完成"
+    }
+    override val unknown = "未知"
+    override val noteHint = "填写备注（选填）"
+    override val screenshotHint = "系统截图保存当前可见内容。滚动列表可分段截图。"
     override val pass = "通过"
     override val fail = "异常"
     override val skipped = "跳过"
@@ -118,6 +138,18 @@ private object English : Strings {
 
     override val reportTitle = "Test Report"
     override fun deviceLine(device: String, recorded: Int) = "$device · $recorded checks recorded"
+    override fun displayMode(resolution: String, rate: String) =
+        "Android default display mode · Resolution $resolution · Refresh rate $rate"
+    override fun recordedAt(time: String) = "Recorded $time"
+    override fun flaggedFrames(frames: String) = "Marked frames: $frames"
+    override fun exitReason(reason: ExitReason) = when (reason) {
+        ExitReason.EARLY_EXIT -> "Check ended early"
+        ExitReason.IDLE_TIMEOUT -> "Check ended after inactivity"
+        ExitReason.RENDER_FAILED -> "Test image could not load; check incomplete"
+    }
+    override val unknown = "Unknown"
+    override val noteHint = "Add a note (optional)"
+    override val screenshotHint = "System screenshots capture the visible results. Scroll to capture the rest."
     override val pass = "Pass"
     override val fail = "Issue"
     override val skipped = "Skipped"
