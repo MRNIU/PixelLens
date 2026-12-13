@@ -17,7 +17,7 @@
 
 ```bash
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
-export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export ANDROID_HOME="$HOME/Library/Android/sdk"
 ```
 
 `local.properties` 里的 `sdk.dir` 指向同一个 SDK 目录，不需要写进仓库。
@@ -39,6 +39,44 @@ pico-cli project configure --platform spatial --project "$PWD" --workspace-root 
 
 setup 要求 PATH 上有 `claude` CLI；没有会直接失败并提示，不需要反复重试。configure 会往仓库里写 `.claude/skills/` 与 `.pico-env.json`，两者都已在 `.gitignore` 中。
 
+## 在 Android Studio 使用 PICO Emulator
+
+本机工程和 Android Studio 使用同一 SDK 根目录 `~/Library/Android/sdk/`。其中 API 35 和 Build Tools 35.0.0 链接到已安装的 Homebrew SDK 组件。PICO 6.3 的模拟器和系统镜像位于 `~/Library/PICO/sdk/6.3/emulator/`。下面的命令在 macOS 终端运行。
+
+```bash
+ADB="$HOME/Library/Android/sdk/platform-tools/adb"
+PICO_BUNDLE="$HOME/Library/PICO/sdk/6.3/emulator"
+AVD=PixelLens_PICO_6_3
+export PATH="$(dirname "$ADB"):$PATH"
+
+pico-cli emulator doctor
+pico-cli emulator list --managed-only
+# 仅在列表中还没有这个名字时创建。--location 限定使用已安装的镜像。
+pico-cli emulator create --avd "$AVD" --location "$PICO_BUNDLE"
+pico-cli emulator start --avd "$AVD" --location "$PICO_BUNDLE"
+```
+
+PICO AVD 位于 `~/.pico/avd/`，普通手机 AVD 位于 `~/.android/avd/`。本机的 `pico-cli 1.0.0` 创建成功，但启动时报 `No installed version matches '6.3.0'. Available versions: 6.3.1.`。遇到这条错误时，直接用 CLI 自带的 Primer 按已安装版本启动刚创建的 AVD：
+
+```bash
+PRIMER_JAR="$(npm root -g)/@picoxr/pico-cli/vendor/primer-cli/primer-cli-all.jar"
+"$JAVA_HOME/bin/java" -jar "$PRIMER_JAR" --no-banner emulator start \
+  --location "$HOME/Library/PICO/sdk" --version 6.3.1 -- "$AVD"
+```
+
+用 `pico-cli emulator status --format json` 查看运行实例的 adb serial。下面以本次的 `emulator-5554` 为例。与真机同时连接时，先核对 AVD 名称，再用同一 serial 执行后续命令。
+
+```bash
+SERIAL=emulator-5554
+"$ADB" -s "$SERIAL" emu avd name                     # PixelLens_PICO_6_3
+"$ADB" -s "$SERIAL" get-state                       # device
+"$ADB" -s "$SERIAL" shell getprop sys.boot_completed # 1 表示开机完成
+```
+
+从仓库根目录运行 `open -a "Android Studio" "$PWD"` 打开工程。已有 PICO Spatial Plugin 时，也可以通过 **View → Tool Windows → PICO** 打开设备面板，在已有 PICO 模拟器行点击 **Start**。通过 CLI 启动的实例上线后，Studio 和终端会通过本机同一个 adb server 发现它。
+
+仅检查设备连接时，可在 Studio 欢迎页打开 **More Actions → Virtual Device Manager**。本机显示名为 **Pico swan_arm64**，类型为 **Virtual**，开机后显示 **Android 16.0 | arm64**、API **36**。需要部署时，在工程工具栏选择 **app** 运行配置，再从目标设备菜单选择该模拟器，点击 **Run** 或 **Debug**。[Android Studio 运行指南](https://developer.android.com/studio/run)
+
 ## 构建与验证
 
 ```bash
@@ -47,26 +85,26 @@ setup 要求 PATH 上有 `claude` CLI；没有会直接失败并提示，不需�
 ./gradlew :app:lintDebug
 ```
 
-装到设备并启动：
+装到设备并启动（`SERIAL` 设为预期模拟器或真机的实际 serial）：
 
 ```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.mrniu.pixellens/.platform.LaunchActivity
+adb -s "$SERIAL" install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s "$SERIAL" shell am start -n com.mrniu.pixellens/.platform.LaunchActivity
 ```
 
 或者用 `pico-cli`：
 
 ```bash
-pico-cli app install app/build/outputs/apk/debug/app-debug.apk --replace
-pico-cli app launch com.mrniu.pixellens
-pico-cli app logcat --package com.mrniu.pixellens
+pico-cli app install app/build/outputs/apk/debug/app-debug.apk --replace --device "$SERIAL"
+pico-cli app launch com.mrniu.pixellens --device "$SERIAL"
+pico-cli app logcat --package com.mrniu.pixellens --device "$SERIAL"
 ```
 
 ### 验证的边界
 
 - `adb shell screencap` **抓不到 Spatial 画面**，只会得到几十字节的空图。Spatial 内容渲染在独立合成层，别把空截图当成渲染失败的证据。
-- 要截 Spatial 画面，用 `pico-cli capture screenshot --spatial --size 4160x2176 --out shot.png`。`--size` 必填，用物理分辨率才能看出边缘像素有没有被覆盖。
-- 确认 Stage 是否起来，看日志：`adb logcat -d | grep -iE "stage|handleContainerStateChanged" | tail -5`。应能看到 `stageStyle=3, immersion=100`。
+- 要截 Spatial 画面，用 `pico-cli capture screenshot --device "$SERIAL" --spatial --size 4160x2176 --out shot.png`。`--size` 必填，用物理分辨率才能看出边缘像素有没有被覆盖。
+- 确认 Stage 是否起来，看日志：`adb -s "$SERIAL" logcat -d | grep -iE "stage|handleContainerStateChanged" | tail -5`。应能看到 `stageStyle=3, immersion=100`。
 - 需要读实时 ECS 树时，`pico-cli scene-inspector` 要求应用声明 `android.permission.INTERNET`。这个权限只在调试时临时加到 `app/src/debug/AndroidManifest.xml`，用完删掉，不要提交。
 - 涉及画面的改动，最终必须在真机上用眼睛确认。
 - 报告结果时给出实际命令与输出；失败就写失败，没跑的检查就写没跑。
