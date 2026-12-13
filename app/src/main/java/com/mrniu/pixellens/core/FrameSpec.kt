@@ -48,14 +48,23 @@ sealed interface FrameSpec {
     ) : FrameSpec
 
     /**
-     * SideBySide 面板中央有效区域内的双目帧。每眼有独立底色，可叠加逐眼标记。
+     * 每眼有独立底色。交替黑白场由满视场材质绘制，带标记的目标使用中央面板。
      */
     data class Stereo(
         override val label: LocalizedText,
         val leftArgb: Int,
         val rightArgb: Int,
         val pattern: StereoPattern = StereoPattern.SOLID,
-    ) : FrameSpec
+    ) : FrameSpec {
+        /** 黑白互补时，材质只需一个参数就能同时更新两眼。 */
+        val whiteMaskOnLeft: Boolean?
+            get() = when {
+                pattern != StereoPattern.SOLID -> null
+                leftArgb == Argb.WHITE && rightArgb == Argb.BLACK -> true
+                leftArgb == Argb.BLACK && rightArgb == Argb.WHITE -> false
+                else -> null
+            }
+    }
 }
 
 enum class StereoPattern { SOLID, FUSION_TARGET, IPD_MARKERS }

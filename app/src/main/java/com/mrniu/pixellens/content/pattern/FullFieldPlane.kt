@@ -8,6 +8,7 @@ import com.pico.spatial.core.ecs.AnchorComponent
 import com.pico.spatial.core.ecs.AnchorEntity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.anchor.AnchorTarget
+import com.pico.spatial.core.ecs.resource.AssetBundle
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MaterialTextureParameter
@@ -16,6 +17,7 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.SamplerMagFilter
 import com.pico.spatial.core.ecs.resource.SamplerMinFilter
 import com.pico.spatial.core.ecs.resource.SamplerWrapMode
+import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.ecs.resource.TextureCreateOption
 import com.pico.spatial.core.ecs.resource.TextureMipmapMode
 import com.pico.spatial.core.ecs.resource.TextureResource
@@ -23,6 +25,8 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** 面板到眼睛的距离，单位米。 */
 internal const val SCREEN_DISTANCE_METERS = 1.2f
@@ -53,6 +57,45 @@ internal class FullFieldPlane private constructor(
 ) {
     private var texture: TextureResource? = null
     private var textureMaterial: UnlitMaterial? = null
+    private var eyeMaskMaterial: ShaderGraphMaterial? = null
+    private var showingMask = false
+
+    /** 首次编译材质可能跨帧，加载期间仍允许返回和空闲退出。 */
+    suspend fun prepareEyeMask() {
+        if (eyeMaskMaterial != null) return
+        var loaded: ShaderGraphMaterial? = null
+        try {
+            withContext(Dispatchers.IO) {
+                AssetBundle.load("asset://eye-mask.bundle").use { bundle ->
+                    val material = ShaderGraphMaterial.loadFromAssetBundle(bundle, "Scenes/EyeMask/Root/EyeMask")
+                    loaded = material
+                    material.toGlobal()
+                }
+            }
+            eyeMaskMaterial = loaded
+            loaded = null
+        } finally {
+            loaded?.close()
+        }
+    }
+
+    /** 单次参数写入同时交换两眼的黑白场。检测面几何与普通纯色完全相同。 */
+    fun setEyeMask(leftWhite: Boolean) {
+        val material = checkNotNull(eyeMaskMaterial)
+        material.setParameter("leftWhite", if (leftWhite) 1f else 0f)
+        if (!showingMask) {
+            root.components.get<ModelComponent>()!!.materials[0] = material
+            showingMask = true
+            releaseTexture()
+        }
+    }
+
+    private fun releaseTexture() {
+        textureMaterial?.close()
+        textureMaterial = null
+        texture?.close()
+        texture = null
+    }
 
     /**
      * 单色铺满。
@@ -62,12 +105,10 @@ internal class FullFieldPlane private constructor(
     fun setColor(argb: Int) {
         val color = Color4(Color.red(argb) / 255f, Color.green(argb) / 255f, Color.blue(argb) / 255f, 1f)
         solidMaterial.setBaseColor(color)
-        if (textureMaterial != null) {
+        if (textureMaterial != null || showingMask) {
             root.components.get<ModelComponent>()!!.materials[0] = solidMaterial
-            textureMaterial?.close()
-            textureMaterial = null
-            texture?.close()
-            texture = null
+            showingMask = false
+            releaseTexture()
         }
     }
 
@@ -96,6 +137,7 @@ internal class FullFieldPlane private constructor(
             if (textureMaterial == null) {
                 root.components.get<ModelComponent>()!!.materials[0] = material
                 textureMaterial = material
+                showingMask = false
             }
         } catch (failure: Exception) {
             newMaterial?.close()
@@ -109,9 +151,8 @@ internal class FullFieldPlane private constructor(
 
     fun destroy() {
         root.destroy()
-        textureMaterial?.close()
-        texture?.close()
-        texture = null
+        releaseTexture()
+        eyeMaskMaterial?.close()
         solidMaterial.close()
         mesh.close()
     }

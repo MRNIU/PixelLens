@@ -89,4 +89,16 @@ class CheckCatalogTest {
         assertEquals(StereoPattern.FUSION_TARGET, fusion.pattern)
         assertEquals(StereoPattern.IPD_MARKERS, ipd.pattern)
     }
+
+    @Test
+    fun `只有互补黑白纯色使用满视场单眼遮罩`() {
+        for (id in listOf("VR-01", "VR-03", "VR-04")) {
+            val fields = CheckCatalog.find(id)!!.frames.filterIsInstance<FrameSpec.Stereo>()
+            assertEquals(listOf(true, false), fields.map { it.whiteMaskOnLeft })
+        }
+        val field = CheckCatalog.find("VR-03")!!.frames.first() as FrameSpec.Stereo
+        assertEquals(null, field.copy(leftArgb = Argb.RED).whiteMaskOnLeft)
+        assertEquals(null, field.copy(rightArgb = Argb.WHITE).whiteMaskOnLeft)
+        assertEquals(null, field.copy(pattern = StereoPattern.IPD_MARKERS).whiteMaskOnLeft)
+    }
 }

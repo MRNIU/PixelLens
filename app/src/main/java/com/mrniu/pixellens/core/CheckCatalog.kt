@@ -472,7 +472,7 @@ object CheckCatalog {
             id = "VR-01",
             title = l("单眼遮罩", "Single-Eye Mask"),
             group = CheckGroup.VR,
-            purpose = l("单眼遮罩仅在 PICO 视场中央有效。分别观察左眼与右眼的白场。", "The single-eye mask covers only the center of the PICO view. Observe the white field with each eye in turn."),
+            purpose = l("从中央扫视到边缘，分别观察左眼与右眼的白场。", "Sweep from the center to the edges of the white field with each eye in turn."),
             frames = listOf(
                 FrameSpec.Stereo(l("左眼", "Left eye"), Argb.WHITE, Argb.BLACK),
                 FrameSpec.Stereo(l("右眼", "Right eye"), Argb.BLACK, Argb.WHITE),
@@ -501,7 +501,7 @@ object CheckCatalog {
             id = "VR-03",
             title = l("双眼亮度匹配", "Eye Brightness Match"),
             group = CheckGroup.VR,
-            purpose = l("单眼遮罩仅在 PICO 视场中央有效。两眼先后看到的白色亮度是否一致？", "The single-eye mask covers only the center of the PICO view. Does the same white field look equally bright to each eye?"),
+            purpose = l("分别观察左右眼的白场。两眼先后看到的白色亮度是否一致？", "Does the same white field look equally bright when viewed with each eye in turn?"),
             frames = listOf(
                 FrameSpec.Stereo(l("左白右黑", "Left white, right black"), Argb.WHITE, Argb.BLACK),
                 FrameSpec.Stereo(l("左黑右白", "Left black, right white"), Argb.BLACK, Argb.WHITE),
@@ -511,7 +511,7 @@ object CheckCatalog {
             id = "VR-04",
             title = l("双眼色温匹配", "Eye White Balance Match"),
             group = CheckGroup.VR,
-            purpose = l("单眼遮罩仅在 PICO 视场中央有效。比较同一白色在左右眼中是否偏暖或偏冷。", "The single-eye mask covers only the center of the PICO view. Does the same white look warmer or cooler in either eye?"),
+            purpose = l("比较同一白场在左右眼中是否偏暖或偏冷。", "Does the same white field look warmer or cooler in either eye?"),
             frames = listOf(
                 FrameSpec.Stereo(l("左白右黑", "Left white, right black"), Argb.WHITE, Argb.BLACK),
                 FrameSpec.Stereo(l("左黑右白", "Left black, right white"), Argb.BLACK, Argb.WHITE),

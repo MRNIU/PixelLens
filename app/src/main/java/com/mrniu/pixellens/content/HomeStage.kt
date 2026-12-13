@@ -108,7 +108,7 @@ private val MENU_HEIGHT = 720.dp
  *
  * 面板尺寸必须按米给：按 dp 给时平台会在约 1600 dp 处封顶，只盖住视场中间一半左右。
  * 按米给能覆盖到约 74% × 75%，再往上加尺寸不生效（平台还有一层封顶）。
- * 仍然铺不满整个视场，原因和后续方案见 issue #1；单眼时边缘会看到检测面本身。
+ * 只有非互补黑白的逐眼底色走这里。
  */
 private const val OVERLAY_EDGE_METERS = 3.6f
 
@@ -122,8 +122,8 @@ private val DYNAMIC_HEIGHT = 900.dp
  * 整个应用在一个 Full 沉浸的 Stage 里完成：没有窗口边框、没有环境透传，画面直接铺满双眼视场。
  *
  * 场景由三层组成，每层职责单一：
- * 1. [FullFieldPlane]：铺满视场的 ECS 平面，承载纯色和静态图案。走原生光栅化，不经过 2D 表面采样。
- * 2. 覆盖层：只给双目帧和动态帧使用。双目要走 `StereoImage`（左半屏给左眼），动态帧走 Compose 逐帧绘制。
+ * 1. [FullFieldPlane]：铺满视场的 ECS 平面，承载纯色、单眼黑白场和静态图案。走原生光栅化，不经过 2D 表面采样。
+ * 2. 覆盖层：给分眼图案和动态帧使用。中央分眼目标走 `StereoImage`（左半屏给左眼），动态帧走 Compose 逐帧绘制。
  * 3. 控制面板：目录、控制条、报告都是同一个相机锚定面板，内容随页面切换。
  *
  * 输入全部归一到 [NavCommand]：手柄快捷键在 [rememberControllerCommands] 里转换，
@@ -149,7 +149,7 @@ private fun StageContent() {
     // 内容会比面板宽，右侧控件被裁掉。官方示例也是直接给 dp（1200×720、2048×1440）。
     val menuPanelSize = panelSize(MENU_WIDTH, MENU_HEIGHT)
     val dynamicPanelSize = panelSize(DYNAMIC_WIDTH, DYNAMIC_HEIGHT)
-    // 按米给尺寸：dp 尺寸会被平台封顶，铺不满视场。
+    // 其他左右眼色对沿用米制面板。互补黑白场直接画在 ECS 检测面上。
     val overlayMetricSize = panelSize(OVERLAY_EDGE_METERS, OVERLAY_EDGE_METERS, LengthUnit.Meters)
 
     // 面板和覆盖层都挂在相机锚定实体下，跟着头显走。
@@ -163,9 +163,9 @@ private fun StageContent() {
             Page.REPORT -> ReportPage(app)
         }
     }
-    var maskImage by remember { mutableStateOf<PanelFrame<ImageBitmap>?>(null) }
+    var stereoFieldImage by remember { mutableStateOf<PanelFrame<ImageBitmap>?>(null) }
     val stereoPanel = attachmentPanelComponent(size = overlayMetricSize) {
-        maskImage?.let { StereoFrameView(it, app, Modifier.fillMaxSize()) }
+        stereoFieldImage?.let { StereoFrameView(it, app, Modifier.fillMaxSize()) }
     }
     var targetImage by remember { mutableStateOf<PanelFrame<ImageBitmap>?>(null) }
     // 保持小目标面板自身为正方形，避免大面板裁切或拉伸时移动了左右眼的注视中心。
@@ -232,19 +232,26 @@ private fun StageContent() {
         val dynamic = dynamicAnchor.value ?: return@LaunchedEffect
         val target = targetAnchor.value ?: return@LaunchedEffect
         val frame = app.session.frame.takeIf { app.page == Page.CHECK }
-        val maskOn = frame is FrameSpec.Stereo && frame.pattern == StereoPattern.SOLID
-        val targetOn = frame is FrameSpec.Stereo && !maskOn
+        val stereoFrame = frame as? FrameSpec.Stereo
+        val eyeMask = stereoFrame?.whiteMaskOnLeft
+        val stereoFieldOn = stereoFrame?.pattern == StereoPattern.SOLID && eyeMask == null
+        val targetOn = stereoFrame != null && stereoFrame.pattern != StereoPattern.SOLID
         val dynamicOn = frame is FrameSpec.Pattern && frame.spec is PatternSpec.Dynamic
         try {
             when {
                 frame == null -> surface.setColor(Argb.BLACK)
                 frame is FrameSpec.Solid -> surface.setColor(frame.argb)
+                eyeMask != null -> {
+                    surface.prepareEyeMask()
+                    if (app.frameGeneration != generation) return@LaunchedEffect
+                    surface.setEyeMask(eyeMask)
+                }
                 frame is FrameSpec.Stereo -> {
                     val image = withContext(Dispatchers.Default) { StereoFrameSource.render(frame).asImageBitmap() }
                     if (app.frameGeneration != generation) return@LaunchedEffect
                     surface.setColor(Argb.BLACK)
                     val submitted = PanelFrame(generation, image)
-                    if (maskOn) maskImage = submitted else targetImage = submitted
+                    if (stereoFieldOn) stereoFieldImage = submitted else targetImage = submitted
                 }
                 frame is FrameSpec.Pattern && frame.spec is PatternSpec.Dynamic -> {
                     surface.setColor(frame.spec.backgroundArgb)
@@ -271,13 +278,13 @@ private fun StageContent() {
         }
         // 新内容准备好后才切覆盖层，逐眼交替时不插入一帧双黑。
         surface.root.enabled = true
-        stereo.enabled = maskOn
+        stereo.enabled = stereoFieldOn
         dynamic.enabled = dynamicOn
         target.enabled = targetOn
-        if (!maskOn) maskImage = null
+        if (!stereoFieldOn) stereoFieldImage = null
         if (!targetOn) targetImage = null
         if (!dynamicOn) dynamicFrame = null
-        if (frame != null && !maskOn && !targetOn && !dynamicOn) {
+        if (frame != null && !stereoFieldOn && !targetOn && !dynamicOn) {
             withFrameNanos { app.frameSubmitted(generation) }
         }
     }
