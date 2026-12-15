@@ -1,4 +1,4 @@
-# PixelLens 1.0.0 发布信息
+# PixelLens 1.1.0 发布信息
 
 PICO 开发者后台（发布管理 → 创建应用 / 提交审核）要填的每一项，这里都有可直接复制的内容，
 以及容易卡住的地方。素材文件在仓库根目录的 `store-assets/`（被 gitignore，跑一次
@@ -9,10 +9,10 @@ PICO 开发者后台（发布管理 → 创建应用 / 提交审核）要填的�
 | 项 | 值 |
 | --- | --- |
 | 包名 | `com.mrniu.pixellens` |
-| 版本名 | `1.0.0` |
-| 版本号 | `1` |
+| 版本名 | `1.1.0` |
+| 版本号 | `2` |
 | 应用名 | `PixelLens 像素镜` |
-| 安装包 | `app/build/outputs/apk/release/app-release.apk`（签名后约 27 MB；成品另存为 `store-assets/PixelLens-1.0.0-release.apk`） |
+| 安装包 | `app/build/outputs/apk/release/app-release.apk`（本地签名包约 25 MiB，另存为 `store-assets/PixelLens-1.1.0-release.apk`） |
 | minSdkVersion | 35 |
 | targetSdkVersion | 35 |
 | 应用类型 | **Native**（不是 Unity / WebXR / 模拟器包） |
@@ -29,7 +29,7 @@ PICO 开发者后台（发布管理 → 创建应用 / 提交审核）要填的�
 审核会以「声明兼容但无法安装」驳回。
 
 若以后要覆盖旧机型，需要把 `minSdk` 降到 34（含 PICO 4 Ultra）或 29（含 PICO 4 / Neo3），
-并回退 Spatial SDK 中依赖 OS 6 的 API——这是一个独立工程，不在 1.0.0 的范围内。
+并回退 Spatial SDK 中依赖 OS 6 的 API。1.1.0 仅面向 PICO Space Pro。
 
 ## 三、签名
 
@@ -56,9 +56,8 @@ Settings → Secrets and variables → Actions 里加四个 Secret：
 | `KEY_ALIAS` | `pixellens` |
 | `KEY_PASSWORD` | `keystore.properties` 的 `keyPassword` |
 
-之后推一个 `v1.0.0` 的 tag（或在 Actions 页面手动触发），工作流会还原密钥、`assembleRelease`、
-用 `apksigner` 校验签名，并把 APK 作为 Release 产物挂出来。本地打包不需要这些 Secret，
-读的是 `keystore.properties`。
+推送 `v1.1.0` 标签后，工作流会还原密钥、执行 `assembleRelease`、用 `apksigner` 校验签名，
+并将 APK 上传到 GitHub Release。在分支上手动触发时只上传 Actions 构建产物。本地打包读取 `keystore.properties`。
 
 核对后台登记的指纹与 APK 是否一致：
 
@@ -74,6 +73,8 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 | 字段 | 限制 | 本应用填写 |
 | --- | --- | --- |
 | 应用名称 | ≤ 50 字符 | `PixelLens 像素镜` |
+| 开发者名称 / 发行商名称 | 与隐私政策一致 | 两项均为 `NZHNB` |
+| 联系邮箱 | 与隐私政策一致 | `zhihong@nzhnb.com` |
 | 一句话介绍 | ≤ 60 字符 | `为 PICO 头显打造的屏幕检测工具：数十项画面逐帧排查坏点、色偏、拖影与双目差异。`（42 字符） |
 | 版本介绍 | ≤ 8000 字符 | `store/listing.zh.md` 的「版本介绍」整段 |
 | 完整简介 | ≤ 8000 字符 | `store/listing.zh.md` 的「完整简介」整段 |
@@ -93,16 +94,8 @@ apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 合并后的 APK 清单仅声明并使用 `com.mrniu.pixellens.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`，
 用于保护动态注册的广播接收器。应用不申请 `android.permission.INTERNET` 或敏感用户权限。商店隐私政策有中英两版。
 
-- 中文：`store/PRIVACY.zh.md`
-- 英文：`store/PRIVACY.en.md`
-
-后台要的是一个**可公开访问的 URL**。二选一：
-
-1. 直接用 GitHub 的渲染页面（最快）：
-   `https://github.com/MRNIU/PixelLens/blob/main/store/PRIVACY.zh.md`
-2. 用 GitHub Pages 托管成正式页面（更像产品，建议长期用这个）：
-   仓库 Settings → Pages → Source 选 `main` / `/docs`，或新建 `docs/` 放一份 HTML。
-   当前仓库没有 Pages 配置，需要时再开。
+- 中国大陆商店使用 <https://github.com/MRNIU/PixelLens/blob/main/store/PRIVACY.zh.md>
+- 全球商店使用 <https://github.com/MRNIU/PixelLens/blob/main/store/PRIVACY.en.md>
 
 提交前用浏览器打开确认能匿名访问（未登录窗口），并且语言与提交的商店区域一致。
 
@@ -139,15 +132,15 @@ ffmpeg -i /tmp/shot.png -vf "crop=2667:1500:919:668,scale=2560:1440:flags=lanczo
 - [ ] 后台应用名/图标/版本号与 APK 内一致（后台会比对）
 - [ ] 兼容设备只勾 PICO OS 6 机型
 - [ ] 一句话介绍 ≤ 60 字符，复制后确认没被截断
-- [ ] 隐私政策 URL 匿名可打开
+- [ ] 隐私政策 URL 匿名可打开，首段的应用名称、开发者及发行商与送审资料一致
 - [ ] 截图 4–7 张、2560×1440、每张 ≤ 5 MB
 - [ ] 宣传图与图标尺寸、格式、体积符合要求
 - [ ] `keystore/` 已离线备份，GitHub Secrets 已配置
 
 ## 八、发版流程
 
-1. 改 `gradle.properties` 的版本号（如 `1.0.1` / `2`）
+1. 改 `gradle.properties` 的版本号（本次为 `1.1.0` / `2`）
 2. 更新 `CHANGELOG.md` 与 `store/listing.*.md` 的版本介绍
-3. 提交并打 tag：`git tag v1.0.1 && git push origin v1.0.1`
+3. 提交并合入 `main`，推送对应的版本标签（本次为 `v1.1.0`）
 4. 从 Actions 产物或本地 `assembleRelease` 取签名 APK
 5. 后台上传、填写字段、提交审核

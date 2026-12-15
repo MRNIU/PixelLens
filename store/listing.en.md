@@ -12,21 +12,19 @@ Dozens of display checks for your PICO headset.
 
 ## Version notes (≤ 8000 characters)
 
-1.0.0 · First public release
+1.1.0 · Full-field single-eye checks and a more detailed report
 
-- Dozens of display checks covering basic patterns, color and brightness, defects and uniformity, motion, and VR-specific behavior.
-- A report that records pass, issue or skipped per check, down to the individual frame, with optional observation notes.
-- Four ways to operate: controller, hand drag, look down for the toolbar, or the on-panel buttons.
-- Controller: thumbstick left/right to change frames, A for next, X to mark an issue, B/Y to go back.
-- Chinese and English UI, following the system language.
-- Static-image protection: retention warning plus a 30-second idle timeout that stops the run and returns to the menu.
-- Fully on-device: no account, no network requests, no stored data.
+- Fixed black borders when turning your head during single-eye, brightness and white balance checks. Fusion and IPD checks show separate targets to each eye.
+- The toolbar hides when you start a check or change frames. Look down to bring it back.
+- Compare a smooth gradient with 64 gray levels side by side, or match a gray patch to fine black-and-white stripes in the gamma check.
+- Individual checks now share a report during each session. Review marked frames, timestamps and reasons a check ended early, or add notes. Retesting replaces just that result.
+- The report shows the resolution and refresh rate provided by the system. The motion checks show app frame rate and frame interval jitter.
 
 ## Full description (≤ 8000 characters)
 
 PixelLens is a display test bench that lives inside your headset.
 
-Spec sheets don't tell you about dead pixels, color casts, uneven brightness, motion blur or differences between the two eyes. Those only show up when the whole panel is lit and every frame is inspected in order. PixelLens turns that into a guided run: dozens of checks in six groups, each made of a few static or moving frames. Advance one frame at a time, mark anything suspicious, and get a report at the end.
+Step through solid colors, grids, gradients and moving patterns to look for dead pixels, color casts, uneven brightness, motion blur and differences between your eyes. Run all the checks in order or pick individual checks from the menu. Mark a frame when you spot an issue and review it in the report.
 
 What it covers
 
