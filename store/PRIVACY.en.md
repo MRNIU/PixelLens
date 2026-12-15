@@ -1,33 +1,34 @@
 # PixelLens · Privacy Policy
 
-Effective date: December 13, 2026
+Effective date: December 15, 2026
 
-PixelLens is a display test tool that runs entirely on the device. This page describes what the
-app can and cannot access.
+**NZHNB is the developer, publisher and operator of PixelLens (PixelLens 像素镜).**
+This policy explains how NZHNB (“we”) handles information when you use PixelLens
+(package name `com.mrniu.pixellens`).
 
 ## What we collect
 
-Nothing.
-
-The app does not collect, store or transmit any personal information.
+PixelLens runs locally on your headset without an account. We do not collect or receive
+your personal information through the app.
 
 ## What the app reads on the device
 
-- **Input state**: controller buttons and thumbstick, hand joints, head orientation and gaze. These
-  are used only to advance test frames during the current run, consumed in memory and never
-  written to disk.
-- **Device model**: shown in the result report so the report says which headset was tested. It
-  stays on screen; nothing is written to a file or sent anywhere.
+- **Controls.** PixelLens uses controller buttons, thumbstick input, head orientation and system
+  events from hand and gaze interactions to change frames, show the toolbar, select checks and mark issues.
+- **Device and display information.** The report shows your headset's manufacturer and model,
+  along with the current display resolution and refresh rate when the system provides them.
+- **Test records.** PixelLens builds your report from check results, marked frames, timestamps,
+  reasons for ending a check early and any observation notes you choose to enter.
 
-## What the app writes
+## Where information is stored and how long it is kept
 
-Nothing.
+PixelLens processes this information only in memory on your headset. Test records and notes
+are cleared when the app process ends. Starting a full run clears the previous report.
+Repeating a single check replaces its result. The app does not write this information to files
+or databases, upload it to a server or include it in system backups.
 
-- No files, no SharedPreferences or DataStore, no database.
-- `android:allowBackup="false"` keeps system backup from carrying anything off, which is moot
-  because there is nothing to carry.
-- Test results exist only in app memory and are cleared when the app exits. To keep the visible
-  part of the report, you can take a screenshot using the headset's system controls.
+If you take a system screenshot, it may include any test records and notes visible on screen.
+The headset's operating system saves and manages screenshots. You can delete them in the system gallery.
 
 ## Permissions
 
@@ -53,6 +54,5 @@ together, along with the effective date above.
 
 ## Contact
 
-Questions and feedback are welcome through GitHub Issues:
-
-<https://github.com/MRNIU/PixelLens/issues>
+For privacy questions, email NZHNB, the developer and publisher of PixelLens, at <zhihong@nzhnb.com>.
+You can also send general product feedback through [GitHub Issues](https://github.com/MRNIU/PixelLens/issues).
